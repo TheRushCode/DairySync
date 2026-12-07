@@ -1,0 +1,12 @@
+node_modules
+.local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.git
+test-results
+playwright-report
+apps/web/dist
+

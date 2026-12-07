@@ -1,0 +1,29 @@
+services:
+  mongo:
+    image: mongo:8.2
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - dairy-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}); }"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  app:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      BIND_HOST: 0.0.0.0
+      APP_ORIGIN: ${APP_ORIGIN}
+      DATA_KEY: ${DATA_KEY}
+      MONGO_URL: mongodb://mongo:27017/dudhdairy?replicaSet=rs0
+    ports:
+      - "127.0.0.1:4100:4100"
+volumes:
+  dairy-data:
+

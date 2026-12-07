@@ -1,0 +1,1 @@
+(()=>{const v=globalThis.localStorage.getItem('theme')||'system';globalThis.document.documentElement.dataset.theme=v==='system'?(globalThis.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):v})()
