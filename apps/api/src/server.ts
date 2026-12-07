@@ -173,12 +173,13 @@ app.post("/api/restore", async (req, res) =>
   res.json(await restore(res.locals.context, req.body)),
 );
 const webRoot = fileURLToPath(new URL("../../web/dist/", import.meta.url));
-app.use(express.static(webRoot, { index: false }));
+if(process.env.API_ONLY!=="true")app.use(express.static(webRoot, { index: false }));
 app.get("/{*path}", (req, res) => {
   if (req.path.startsWith("/api/")) {
     res.status(404).json({ error: "Endpoint unavailable" });
     return;
   }
+  if(process.env.API_ONLY==="true"){res.status(404).json({error:"API service"});return}
   res.sendFile(webRoot + "index.html");
 });
 app.use(

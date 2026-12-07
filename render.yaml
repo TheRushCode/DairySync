@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: dairysync-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run typecheck
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.12.0
+      - key: NODE_ENV
+        value: production
+      - key: BIND_HOST
+        value: 0.0.0.0
+      - key: API_ONLY
+        value: "true"
+      - key: MONGO_URL
+        sync: false
+      - key: DATA_KEY
+        sync: false
+      - key: APP_ORIGIN
+        sync: false
