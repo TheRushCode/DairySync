@@ -8,7 +8,7 @@ import {
   scaled,
   settlementPreview,
   type Entry,
-} from "@dudhdairy/domain";
+} from "@dairysync/domain";
 import { useWorkspace } from "./context";
 import { api, sync } from "./store";
 import { Card, Field, Heading, Stat, SubmitForm, val } from "./ui";

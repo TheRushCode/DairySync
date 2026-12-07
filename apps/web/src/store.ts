@@ -6,7 +6,7 @@ import {
   type Delivery,
   type Entry,
   type Mutation,
-} from "@dudhdairy/domain";
+} from "@dairysync/domain";
 export type Identity = {
   user: string;
   dairy: string;

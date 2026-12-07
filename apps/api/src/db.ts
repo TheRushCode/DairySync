@@ -10,7 +10,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { promisify } from "node:util";
-import type { Entry, Settings } from "@dudhdairy/domain";
+import type { Entry, Settings } from "@dairysync/domain";
 const crypt = promisify(scrypt);
 const options = { versionKey: false } as const;
 export const User = mongoose.model(

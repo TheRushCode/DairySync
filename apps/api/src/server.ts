@@ -4,7 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import mongoose from "mongoose";
 import { fileURLToPath } from "node:url";
-import { mutationSchema } from "@dudhdairy/domain";
+import { mutationSchema } from "@dairysync/domain";
 import {
   connect,
   check,
@@ -215,7 +215,7 @@ await connect();
 const server=app.listen(
   Number(process.env.PORT || 4100),
   process.env.BIND_HOST || (process.env.NODE_ENV==="production"?"0.0.0.0":"127.0.0.1"),
-  () => console.log("DudhDairy API listening"),
+  () => console.log("DairySync API listening"),
 );
 function shutdown(){
  server.close(()=>{void mongoose.disconnect().then(()=>process.exit(0))});

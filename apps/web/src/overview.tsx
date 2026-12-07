@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { day, amountText, money, paymentState } from "@dudhdairy/domain";
+import { day, amountText, money, paymentState } from "@dairysync/domain";
 import { useWorkspace } from "./context";
 import { Card, Heading, Stat } from "./ui";
 export default function Overview() {

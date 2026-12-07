@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { money, amountText, type Entry } from "@dudhdairy/domain";
+import { money, amountText, type Entry } from "@dairysync/domain";
 import { useWorkspace } from "./context";
 export function Receipt({ row, close }: { row: Entry; close: () => void }) {
   const { t } = useTranslation(),

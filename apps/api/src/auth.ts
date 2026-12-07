@@ -1,7 +1,7 @@
 import { randomUUID, randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { defaults, short, role } from "@dudhdairy/domain";
+import { defaults, short, role } from "@dairysync/domain";
 import {
   Dairy,
   Device,

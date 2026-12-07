@@ -46,7 +46,7 @@ import {
   ApiError,
 } from "./store";
 import { WorkspaceContext, settingsOf } from "./context";
-import type { Entry } from "@dudhdairy/domain";
+import type { Entry } from "@dairysync/domain";
 import { Field, SubmitForm, val } from "./ui";
 const Collect = lazy(() => import("./collect")),
   Overview = lazy(() => import("./overview")),
@@ -75,7 +75,7 @@ function Brand() {
         <Milk size={25} />
       </span>
       <span>
-        DudhDairy<small>DIGITAL</small>
+        DairySync
       </span>
     </Link>
   );
@@ -164,7 +164,7 @@ function Landing() {
           <div className="hero-preview">
             <img
               src="/preview.png"
-              alt="DudhDairy collection terminal with farmer lookup, quality readings and delivery value"
+              alt="DairySync collection terminal with farmer lookup, quality readings and delivery value"
               onError={(e) => {
                 e.currentTarget.style.display = "none";
               }}

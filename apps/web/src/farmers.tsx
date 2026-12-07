@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { balance, day, money, scaled, type Entry } from "@dudhdairy/domain";
+import { balance, day, money, scaled, type Entry } from "@dairysync/domain";
 import { useTranslation } from "react-i18next";
 import { useWorkspace } from "./context";
 import { Card, Field, Heading, Pager, Stat, SubmitForm, val } from "./ui";

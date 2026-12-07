@@ -20,7 +20,7 @@ import {
   type Delivery,
   type Settings,
   type Mutation,
-} from "@dudhdairy/domain";
+} from "@dairysync/domain";
 import {
   check,
   Device,

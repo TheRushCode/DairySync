@@ -5,7 +5,7 @@ import {
   scaled,
   money,
   type Entry,
-} from "@dudhdairy/domain";
+} from "@dairysync/domain";
 import { useWorkspace } from "./context";
 import { Card, Field, Heading, SubmitForm, val } from "./ui";
 export default function Rates() {

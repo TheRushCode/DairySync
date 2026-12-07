@@ -6,7 +6,7 @@ import {
   safeCell,
   paymentState,
   balance,
-} from "@dudhdairy/domain";
+} from "@dairysync/domain";
 import { useWorkspace } from "./context";
 import { Card, Field, Heading, Pager, Stat } from "./ui";
 export default function Reports() {
@@ -50,7 +50,7 @@ export default function Reports() {
       ].map((row) =>
         row.map((value) => ({ value: safeCell(String(value)), type: String })),
       );
-      await write(sheet).toFile("dudhdairy-" + kind + "-" + start + ".xlsx");
+      await write(sheet).toFile("dairysync-" + kind + "-" + start + ".xlsx");
       notify("Worksheet exported. Payment status is unchanged.");
     } catch (e) {
       notify((e as Error).message);
@@ -125,7 +125,7 @@ export default function Reports() {
       </Card>
       <div id="print-area">
         <h2 className="print-only">
-          DudhDairy · {kind} · {start} to {end}
+          DairySync · {kind} · {start} to {end}
         </h2>
         {kind === "milk" && (
           <div className="stats">

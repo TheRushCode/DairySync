@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { defaults, type Entry, type Settings } from "@dudhdairy/domain";
+import { defaults, type Entry, type Settings } from "@dairysync/domain";
 import type { Identity, Store, Work } from "./store";
 export type Workspace = {
   db: Store;

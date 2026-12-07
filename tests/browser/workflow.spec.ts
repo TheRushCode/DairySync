@@ -85,6 +85,6 @@ test("new dairy setup through collection, advance, settlement and partial paymen
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download full backup" }).click();
   await expect((await download).suggestedFilename()).toBe(
-    "dudhdairy-backup.json",
+    "dairysync-backup.json",
   );
 });

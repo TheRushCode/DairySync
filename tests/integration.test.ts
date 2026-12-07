@@ -20,7 +20,7 @@ import {
   paid,
   balance,
   type Entry,
-} from "@dudhdairy/domain";
+} from "@dairysync/domain";
 await connect();
 after(() => mongoose.disconnect());
 const suffix = randomUUID();

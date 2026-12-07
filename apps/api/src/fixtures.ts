@@ -6,7 +6,7 @@ import {
   price,
   settlementPreview,
   type Entry,
-} from "@dudhdairy/domain";
+} from "@dairysync/domain";
 import { command, ingest } from "./operations";
 import {
   history,

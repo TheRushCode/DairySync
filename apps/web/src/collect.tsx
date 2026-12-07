@@ -11,7 +11,7 @@ import {
   money,
   type Delivery,
   type Entry,
-} from "@dudhdairy/domain";
+} from "@dairysync/domain";
 import { saveDelivery } from "./store";
 import { useWorkspace } from "./context";
 import { Card, Field, Heading, Pager, Stat } from "./ui";

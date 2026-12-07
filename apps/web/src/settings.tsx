@@ -5,7 +5,7 @@ import {
   chartSchema,
   scaled,
   type Delivery,
-} from "@dudhdairy/domain";
+} from "@dairysync/domain";
 import { useWorkspace } from "./context";
 import { api, download, pull, recoverPending } from "./store";
 import { Card, Field, Heading, SubmitForm, val } from "./ui";
@@ -132,7 +132,7 @@ export default function Settings() {
           <button
             className="secondary"
             onClick={async () =>
-              download("dudhdairy-pending-sensitive.json", {
+              download("dairysync-pending-sensitive.json", {
                 version: 1,
                 user: identity.user,
                 dairy: identity.dairy,
@@ -321,7 +321,7 @@ export default function Settings() {
               onClick={() =>
                 void api("/backup", identity)
                   .then((b) => {
-                    download("dudhdairy-backup.json", b);
+                    download("dairysync-backup.json", b);
                     notify("Encrypted backup downloaded");
                   })
                   .catch((e) => notify(e.message))

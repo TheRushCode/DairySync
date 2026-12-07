@@ -1,4 +1,4 @@
-# DudhDairy Digital
+# DairySync
 
 An offline-first dairy collection application with React, TypeScript, Express, MongoDB replica-set transactions and Dexie.
 

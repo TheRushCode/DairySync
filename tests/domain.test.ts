@@ -12,7 +12,7 @@ import {
   safeCell,
   type Chart,
   type Entry,
-} from "@dudhdairy/domain";
+} from "@dairysync/domain";
 const chart: Chart = {
   name: "Synthetic",
   milkType: "Cow",
