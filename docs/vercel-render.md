@@ -26,6 +26,8 @@ Configure Atlas network access to allow the Render service's outbound IP ranges,
 
 The Blueprint supplies API_ONLY=true, production mode and the public bind address. Render supplies PORT. Use /api/health as the health check.
 
+The build command is `npm ci --include=dev && npm run typecheck`. TypeScript, Node type definitions and Vite types are build dependencies, so they must be installed even when NODE_ENV is production. If the service retains an older command, update Settings → Build & Deploy → Build Command to this value and redeploy.
+
 ## Request routing
 
 Vercel proxies /api requests to Render. The browser continues making same-origin requests, so the existing secure HttpOnly cookies work without cross-site cookie configuration. The service worker excludes /api requests. API responses use no-store. Client-side navigation falls back to index.html.

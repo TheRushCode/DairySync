@@ -3,7 +3,7 @@ services:
     name: dairysync-api
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run typecheck
+    buildCommand: npm ci --include=dev && npm run typecheck
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
