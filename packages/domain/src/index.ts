@@ -442,7 +442,7 @@ export const emailSchema = z
   .toLowerCase()
   .max(180)
   .pipe(z.email());
-export const passwordSchema = z.string().min(12).max(128);
+export const passwordSchema = z.string().min(8).max(128);
 export const credentialsSchema = z.strictObject({
   email: emailSchema,
   password: passwordSchema,

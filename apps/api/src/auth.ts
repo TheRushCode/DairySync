@@ -71,7 +71,7 @@ export async function authenticate(raw: unknown) {
   check(membership, "Membership unavailable", 403);
   check(
     process.env.NODE_ENV !== "production" ||
-      !(await Dairy.findById(membership.dairy))?.demo,
+    !(await Dairy.findById(membership.dairy))?.demo,
     "Demo accounts are disabled",
     403,
   );
@@ -215,7 +215,7 @@ export async function identity(req: Request): Promise<Context> {
     );
   check(
     req.header("X-Workspace") ===
-      session.user + "/" + session.dairy + "/" + session.device,
+    session.user + "/" + session.dairy + "/" + session.device,
     "This tab belongs to a different session. Sign in again.",
     401,
   );
