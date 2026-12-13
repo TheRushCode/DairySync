@@ -1,0 +1,56 @@
+.control {
+  max-width: 1150px;
+  margin: auto;
+  padding: clamp(16px, 4vw, 48px);
+  overflow-wrap: anywhere;
+}
+.control nav,
+.control .admin-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+.control nav a {
+  padding: 10px;
+  border-radius: 8px;
+}
+.control nav .active {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.control .admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 16px;
+  margin: 24px 0;
+}
+.control article,
+.control dialog {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  margin-block: 12px;
+}
+.control dialog {
+  margin: auto;
+  width: min(95vw, 460px);
+}
+.control dialog::backdrop {
+  background: #08140dcc;
+}
+.control .field {
+  min-width: 0;
+  max-width: 100%;
+}
+.control .admin-actions button,
+.control .admin-grid .card {
+  text-transform: capitalize;
+}
+.control .preferences {
+  position: static;
+  margin-top: 24px;
+}

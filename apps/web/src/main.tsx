@@ -51,6 +51,8 @@ import { Field, SubmitForm, val } from "./ui";
 import ResetPassword from "./reset-password";
 import VerifyEmail, { storeVerification } from "./verify-email";
 import ForgotPassword from "./forgot-password";
+import { AccountGate } from "./account-gate";
+const Admin = lazy(() => import("./admin"));
 const Collect = lazy(() => import("./collect")),
   Overview = lazy(() => import("./overview")),
   Farmers = lazy(() => import("./farmers")),
@@ -319,6 +321,12 @@ function Login({
               sessionStorage.removeItem("identity");
               storeVerification(i);
               navigate("/verify-email");
+              return;
+            }
+            if (i.status !== "approved") {
+              saveIdentity(i);
+              onIdentity(i);
+              navigate("/account/status");
               return;
             }
             const db = new Store(i);
@@ -677,6 +685,29 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route
+          path="/admin/*"
+          element={
+            <Suspense fallback={<p>Loading…</p>}>
+              <Admin brand={<Brand />} preferences={<Preferences />} />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/account/status"
+          element={
+            identity ? (
+              <AccountGate
+                identity={identity}
+                update={setIdentity}
+                brand={<Brand />}
+                preferences={<Preferences />}
+              />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
         <Route path="/login" element={<Login onIdentity={setIdentity} />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route
@@ -684,6 +715,12 @@ function App() {
           element={
             <VerifyEmail
               onIdentity={async (i) => {
+                if (i.status !== "approved") {
+                  saveIdentity(i);
+                  setIdentity(i);
+                  location.assign("/account/status");
+                  return;
+                }
                 const db = new Store(i);
                 try {
                   await pull(db, i);
@@ -706,11 +743,15 @@ function App() {
           path="/app/*"
           element={
             identity ? (
-              <Workspace
+              <AccountGate
                 key={identity.user + identity.dairy + identity.expires}
                 identity={identity}
-                onIdentity={setIdentity}
-              />
+                update={setIdentity}
+                brand={<Brand />}
+                preferences={<Preferences />}
+              >
+                <Workspace identity={identity} onIdentity={setIdentity} />
+              </AccountGate>
             ) : (
               <Navigate to="/login" />
             )

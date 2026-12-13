@@ -75,7 +75,7 @@ export default function VerifyEmail({
                     otp: digits.join(""),
                   });
                   sessionStorage.removeItem("email-verification");
-                  setMessage("Email verified. Opening your dairy…");
+                  setMessage("Email verified. Checking your account…");
                   await onIdentity(result);
                 } catch (e) {
                   if (

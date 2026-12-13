@@ -16,6 +16,7 @@ import {
   type Mutation,
 } from "@dairysync/domain";
 export type Identity = {
+  status?: string;
   user: string;
   dairy: string;
   device: string;
@@ -95,6 +96,7 @@ export async function api(
   path: string,
   identity: Identity | null,
   body?: unknown,
+  signal?: AbortSignal,
 ) {
   const schema = {
     "/command": commandSchema,
@@ -125,9 +127,15 @@ export async function api(
         : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(20000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
+      : AbortSignal.timeout(20000),
   });
   const data = await response.json();
+  if (identity && data.code === "DAIRY_BLOCKED")
+    window.dispatchEvent(
+      new CustomEvent("dairy-blocked", { detail: identity }),
+    );
   if (!response.ok)
     throw new ApiError(
       data.error || "Request failed",
@@ -140,7 +148,7 @@ export async function api(
   return data;
 }
 export async function saveDelivery(db: Store, i: Identity, delivery: Delivery) {
-  if (Date.parse(i.expires) <= Date.now())
+  if (i.status !== "approved" || !(Date.parse(i.expires) > Date.now()))
     throw new Error(
       "Sign in again to renew offline access. Pending entries are preserved.",
     );

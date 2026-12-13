@@ -32,6 +32,9 @@
     "start": "tsx apps/api/src/server.ts",
     "db:local": "node scripts/mongo.mjs",
     "test:http": "tsx --test tests/http.test.ts",
+    "test:approval": "tsx --test tests/approval.test.ts",
+    "admin:create": "tsx apps/api/src/admin-cli.ts create",
+    "migrate:approval": "tsx apps/api/src/admin-cli.ts migrate",
     "format": "prettier --write \"apps/*/src/**/*.{ts,tsx,css}\" \"packages/**/*.ts\" \"tests/**/*.ts\" \"scripts/*.mjs\""
   },
   "dependencies": {

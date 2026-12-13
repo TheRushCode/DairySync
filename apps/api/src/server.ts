@@ -1,4 +1,7 @@
 import express from "express";
+import { mailer } from "./email/service";
+
+import { adminRouter, accountStatus, requireApproval } from "./approval";
 import helmet from "helmet";
 import { limiter, accountLimiter } from "./limits";
 import { z } from "zod";
@@ -6,6 +9,7 @@ import mongoose from "mongoose";
 import { fileURLToPath } from "node:url";
 import { mutationSchema } from "@dairysync/domain";
 import {
+  Dairy,
   connect,
   check,
   Fault,
@@ -123,11 +127,24 @@ app.post("/api/auth/login", accountLimiter, async (req, res) => {
   }
   res.json(await grant(req, res, result));
 });
-app.post("/api/auth/verify-email", async (req, res) =>
-  res.json(
-    await grant(req, res, await checkedContext(await verifyEmail(req.body))),
-  ),
-);
+app.post("/api/auth/verify-email", async (req, res) => {
+  const identity = await grant(
+    req,
+    res,
+    await checkedContext(await verifyEmail(req.body)),
+  );
+  res.json(identity);
+  if (identity.role === "owner" && identity.status === "pending") {
+    void Dairy.findOne({ _id: identity.dairy, status: "pending" })
+      .select("ownerEmail")
+      .then((account) =>
+        account?.ownerEmail
+          ? mailer.sendStatus(account.ownerEmail, "pending")
+          : undefined,
+      )
+      .catch(() => console.warn("Registration email delivery failed"));
+  }
+});
 app.post("/api/auth/resend-otp", async (req, res) =>
   res.json(await resendOTP(req.body)),
 );
@@ -142,11 +159,14 @@ app.post("/api/auth/logout", async (req, res) => {
   await Session.deleteOne({ _id: hash(tokenOf(req)) });
   res.clearCookie(cookie, { path: "/" }).json({ signedOut: true });
 });
+app.use("/api/admin", adminRouter);
 app.use("/api", async (req, res, next) => {
   res.locals.context = await identity(req);
   next();
 });
 app.use("/api", limiter("user-api", 300, 60000, true));
+app.get("/api/account/status", accountStatus);
+app.use("/api", requireApproval);
 app.use(
   ["/api/backup", "/api/restore", "/api/members"],
   limiter("sensitive-user", 10, 900000, true),
@@ -202,7 +222,7 @@ app.post("/api/sync", async (req, res) => {
     try {
       outcomes.push(await ingest(c, mutation));
     } catch (e) {
-      if (e instanceof Fault)
+      if (e instanceof Fault && e.code !== "DAIRY_BLOCKED")
         outcomes.push({
           key: mutation.key,
           state: "needs review",

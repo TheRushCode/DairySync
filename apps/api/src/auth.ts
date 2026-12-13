@@ -1,4 +1,5 @@
 import { randomUUID, randomBytes } from "node:crypto";
+import { z } from "zod";
 import type { Request, Response } from "express";
 import {
   defaults,
@@ -12,6 +13,8 @@ import {
 } from "@dairysync/domain";
 import {
   Fault,
+  AdminEvent,
+  lock,
   Dairy,
   Device,
   Membership,
@@ -46,7 +49,25 @@ export async function register(raw: unknown, demo = false) {
       session: s,
     });
     const settings = { ...defaults, name: a.name, village: a.village };
-    await Dairy.create([{ _id: dairy, settings, demo }], { session: s });
+    await Dairy.create(
+      [
+        {
+          _id: dairy,
+          settings,
+          demo,
+          ownerEmail: a.email,
+          registeredAt: new Date(),
+          changedAt: new Date(),
+          status: demo ? "approved" : "pending",
+        },
+      ],
+      { session: s },
+    );
+    if (!demo)
+      await AdminEvent.create(
+        [{ action: "submitted", dairy, status: "pending" }],
+        { session: s },
+      );
     await Membership.create([{ user, dairy, role: "owner" }], { session: s });
     const c = { user, dairy, role: "owner", device: a.device };
     await write(c, s, "settings", settings, { id: "settings" });
@@ -57,7 +78,7 @@ export async function authenticate(raw: unknown) {
   const a = loginSchema.parse(raw);
   const user = await User.findOne({ email: a.email });
   const valid = await verify(a.password, user?.hash || (await dummyHash));
-  check(user && valid, "Check email and password", 401);
+  check(user && !user.platformRole && valid, "Check email and password", 401);
   if (!user.hash.startsWith("$argon2id$")) {
     await User.updateOne(
       { _id: user.id, hash: user.hash },
@@ -71,7 +92,7 @@ export async function authenticate(raw: unknown) {
   check(membership, "Membership unavailable", 403);
   check(
     process.env.NODE_ENV !== "production" ||
-    !(await Dairy.findById(membership.dairy))?.demo,
+      !(await Dairy.findById(membership.dairy))?.demo,
     "Demo accounts are disabled",
     403,
   );
@@ -134,7 +155,16 @@ export async function loginFlow(raw: unknown) {
 export async function grant(req: Request, res: Response, c: Context) {
   c = await checkedContext(c);
   const token = randomBytes(32).toString("hex"),
-    expires = new Date(Date.now() + 12 * 3600000);
+    expires = new Date(
+      Date.now() +
+        z.coerce
+          .number()
+          .positive()
+          .max(12)
+          .default(12)
+          .parse(process.env.OFFLINE_HOURS) *
+          3600000,
+    );
   await transaction(async (s) => {
     const version = c.authVersion ?? 0;
     const current = await User.findOneAndUpdate(
@@ -177,10 +207,12 @@ export async function grant(req: Request, res: Response, c: Context) {
     path: "/",
     expires,
   });
+  const account = await Dairy.findById(c.dairy);
   return {
     ...c,
     expires: expires.toISOString(),
-    demo: !!(await Dairy.findById(c.dairy))?.demo,
+    demo: !!account?.demo,
+    status: account?.status ?? "unclassified",
   };
 }
 export async function identity(req: Request): Promise<Context> {
@@ -189,9 +221,12 @@ export async function identity(req: Request): Promise<Context> {
     expires: { $gt: new Date() },
   });
   check(session, "Sign in to continue. Local entries are preserved.", 401);
+  check(!session.admin, "Dairy membership required", 403);
   const user = await User.findById(session.user);
   check(
-    user && (user.authVersion ?? 0) === (session.authVersion ?? 0),
+    user &&
+      !user.platformRole &&
+      (user.authVersion ?? 0) === (session.authVersion ?? 0),
     "Sign in again",
     401,
   );
@@ -215,7 +250,7 @@ export async function identity(req: Request): Promise<Context> {
     );
   check(
     req.header("X-Workspace") ===
-    session.user + "/" + session.dairy + "/" + session.device,
+      session.user + "/" + session.dairy + "/" + session.device,
     "This tab belongs to a different session. Sign in again.",
     401,
   );
@@ -297,6 +332,8 @@ export async function addMember(c: Context, raw: unknown) {
   const a = memberSchema.parse(raw);
   return transaction(async (s) => {
     let user = await User.findOne({ email: a.email }).session(s);
+    await lock(c, s);
+    check(!user?.platformRole, "Account unavailable", 403);
     if (!user) {
       check(a.password, "New accounts require a temporary password");
       [user] = await User.create(

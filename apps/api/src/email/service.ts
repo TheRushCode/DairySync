@@ -90,6 +90,17 @@ export async function sendEmail(to: string, content: EmailContent) {
 }
 // Object methods provide a test seam; production always uses one real selected transport.
 export const mailer = {
+  sendStatus: (to: string, status: string) => {
+    const text =
+      "Your DairySync registration status is now " +
+      status +
+      ". Sign in to review your account.";
+    return sendEmail(to, {
+      subject: "DairySync account update",
+      text,
+      html: "<p>" + text + "</p>",
+    });
+  },
   sendVerificationOTP: (to: string, otp: string) =>
     sendEmail(to, verificationTemplate(otp, challengeConfig().expiry / 60000)),
   sendPasswordResetEmail: (to: string, token: string) => {

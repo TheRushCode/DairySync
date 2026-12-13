@@ -409,9 +409,8 @@ test("verification cannot manufacture membership, role or dairy approval", async
   await assert.rejects(checkedContext({ ...c, dairy: randomUUID() }), {
     status: 403,
   });
-  // This project has no approval/suspension fields or routes; do not introduce them.
   const dairy = await Dairy.findById(c.dairy);
-  assert.equal(dairy!.get("status"), undefined);
+  assert.equal(dairy!.status, "pending");
 });
 test("Brevo API sends once with bounded timeout and sanitized failures", async (t) => {
   const stub = t.mock.method(

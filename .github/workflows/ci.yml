@@ -37,3 +37,4 @@ jobs:
           npm run test:http
           npm run test:security
           npm run test:email
+          npm run test:approval

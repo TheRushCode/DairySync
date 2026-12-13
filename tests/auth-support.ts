@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { mailer } from "../apps/api/src/email/service";
 import { recoveryPrivacy } from "../apps/api/src/auth";
-import { User } from "../apps/api/src/db";
+import { User, Dairy } from "../apps/api/src/db";
 assert.match(
   process.env.MONGO_URL || "",
   /^mongodb:\/\/127\.0\.0\.1:27019\/dairysync_security/,
@@ -21,6 +21,7 @@ process.env.EMAIL_OTP_SECRET = "cd".repeat(32);
 export const otpInbox = new Map<string, string>();
 export const resetInbox = new Map<string, string>();
 export function mockEmail() {
+  mock.method(mailer, "sendStatus", async () => {});
   mock.method(
     mailer,
     "sendVerificationOTP",
@@ -71,5 +72,11 @@ export async function registerHTTPFixture(
     otp: otpInbox.get(body.email.toLowerCase()),
   });
   assert.equal(verified.status, 200);
+  const identity = await verified.clone().json();
+  assert.equal(identity.status, "pending");
+  await Dairy.updateOne(
+    { _id: identity.dairy },
+    { $set: { status: "approved" } },
+  );
   return verified;
 }

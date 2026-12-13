@@ -1,4 +1,10 @@
-import { test, expect, otpInbox, resetInbox } from "./auth-fixture";
+import {
+  test,
+  expect,
+  otpInbox,
+  resetInbox,
+  approveRegistration,
+} from "./auth-fixture";
 import { User } from "../../apps/api/src/db";
 test("email verification survives refresh and password recovery consumes a private link", async ({
   page,
@@ -37,6 +43,7 @@ test("email verification survives refresh and password recovery consumes a priva
   );
   expect(storage).not.toContain('"otp"');
   await page.getByRole("button", { name: "Verify Email", exact: true }).click();
+  await approveRegistration(page, email);
   await expect(
     page.getByRole("heading", { name: "Milk Collection", exact: true }),
   ).toBeVisible();

@@ -23,6 +23,7 @@ export const User = mongoose.model(
       hash: { type: String, required: true },
       authVersion: { type: Number, default: 0 },
       sessionCounter: { type: Number, default: 0 },
+      platformRole: { type: String, enum: ["super_admin"] },
       isEmailVerified: { type: Boolean, default: false },
       emailVerifiedAt: { type: Date, default: null },
       passwordChangedAt: { type: Date, default: null },
@@ -38,9 +39,40 @@ export const Dairy = mongoose.model(
       seq: { type: Number, default: 0 },
       settings: { type: Schema.Types.Mixed, required: true },
       demo: Boolean,
+      status: {
+        type: String,
+        enum: ["pending", "approved", "rejected", "suspended"],
+      },
+      registeredAt: Date,
+      changedAt: Date,
+      changedBy: String,
+      reason: String,
+      ownerEmail: String,
     },
     options,
-  ),
+  )
+    .index({ status: 1, registeredAt: -1 })
+    .index({ registeredAt: -1 })
+    .index({ status: 1, changedAt: -1 })
+    .index({ ownerEmail: 1 }),
+);
+export const AdminEvent = mongoose.model(
+  "AdminEvent",
+  new Schema(
+    {
+      action: { type: String, required: true },
+      admin: String,
+      dairy: String,
+      previous: String,
+      status: String,
+      reason: String,
+      at: { type: Date, default: Date.now },
+    },
+    options,
+  )
+    .index({ at: -1 })
+    .index({ dairy: 1, at: -1 })
+    .index({ action: 1, at: -1 }),
 );
 export const Membership = mongoose.model(
   "DairyMembership",
@@ -61,6 +93,7 @@ export const Session = mongoose.model(
       user: String,
       dairy: String,
       device: String,
+      admin: Boolean,
       authVersion: { type: Number, default: 0 },
       expires: { type: Date, expires: 0 },
     },
@@ -257,6 +290,8 @@ export async function lock(c: Context, s: ClientSession) {
     { session: s, returnDocument: "after" },
   );
   check(d, "Dairy unavailable", 404);
+  if (d.status !== "approved")
+    throw new Fault("Account approval required", 403, "DAIRY_BLOCKED");
   return d.settings as Settings;
 }
 export function publicEntry(r: any): Entry {

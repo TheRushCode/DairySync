@@ -9,6 +9,7 @@ import { randomUUID, scryptSync } from "node:crypto";
 import mongoose from "mongoose";
 import {
   password,
+  Dairy,
   verify,
   User,
   Session,
@@ -144,6 +145,10 @@ test("production rejects demo logins and existing demo sessions", async () => {
 test("command replay rechecks role and tenant boundaries", async () => {
   const a = await register(credentials()),
     b = await register(credentials());
+  await Dairy.updateMany(
+    { _id: { $in: [a.dairy, b.dairy] } },
+    { $set: { status: "approved" } },
+  );
   const body = {
     key: randomUUID(),
     action: {

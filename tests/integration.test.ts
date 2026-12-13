@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import {
   connect,
+  Dairy,
   RecordModel,
   publicEntry,
   Device,
@@ -47,6 +48,10 @@ test("financial and isolation workflow against a replica set", async (t) => {
     name: "Integration B",
     village: "Synthetic",
   });
+  await Dairy.updateMany(
+    { _id: { $in: [a.dairy, b.dairy] } },
+    { $set: { status: "approved" } },
+  );
   farmer = await run(a, {
     type: "farmer",
     value: {
