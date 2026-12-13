@@ -1,13 +1,21 @@
 import { randomUUID, randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
-import { z } from "zod";
-import { defaults, short, role } from "@dairysync/domain";
+import {
+  defaults,
+  role,
+  emailSchema as email,
+  registrationSchema,
+  loginSchema,
+  memberSchema,
+  resetSchema,
+} from "@dairysync/domain";
 import {
   Dairy,
   Device,
   Membership,
   Session,
   User,
+  PasswordReset,
   check,
   hash,
   password,
@@ -16,20 +24,13 @@ import {
   write,
   type Context,
 } from "./db";
-const email = z
-  .email()
-  .max(180)
-  .transform((s) => s.toLowerCase());
-const secret = z.string().min(12).max(128);
-const credentials = z.object({ email, password: secret, device: z.uuid() });
-export const registerSchema = credentials.extend({
-  name: short,
-  village: short,
-});
+const dummyHash = password(randomBytes(32).toString("hex"));
+export const registerSchema = registrationSchema;
 export const cookie = "dd_session";
 export const tokenOf = (req: Request) =>
-  /\bdd_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || "")?.[1] ||
-  "";
+  /(?:^|;\s*)dd_session=([a-f0-9]{64})(?:;|$)/.exec(
+    req.headers.cookie || "",
+  )?.[1] || "";
 export async function register(raw: unknown, demo = false) {
   const a = registerSchema.parse(raw),
     pass = await password(a.password);
@@ -48,31 +49,52 @@ export async function register(raw: unknown, demo = false) {
   });
 }
 export async function authenticate(raw: unknown) {
-  const a = credentials
-    .extend({ dairy: z.string().max(100).optional() })
-    .parse(raw);
+  const a = loginSchema.parse(raw);
   const user = await User.findOne({ email: a.email });
-  const valid = await verify(
-    a.password,
-    user?.hash || "00000000000000000000000000000000:" + "00".repeat(64),
-  );
+  const valid = await verify(a.password, user?.hash || (await dummyHash));
   check(user && valid, "Check email and password", 401);
+  if (!user.hash.startsWith("$argon2id$")) {
+    await User.updateOne(
+      { _id: user.id, hash: user.hash },
+      { $set: { hash: await password(a.password) } },
+    );
+  }
   const membership = await Membership.findOne({
     user: user.id,
     ...(a.dairy ? { dairy: a.dairy } : {}),
   });
   check(membership, "Membership unavailable", 403);
+  check(
+    process.env.NODE_ENV !== "production" ||
+      !(await Dairy.findById(membership.dairy))?.demo,
+    "Demo accounts are disabled",
+    403,
+  );
   return {
     user: user.id as string,
     dairy: membership.dairy!,
     role: membership.role!,
     device: a.device,
+    authVersion: user.authVersion ?? 0,
   };
 }
 export async function grant(req: Request, res: Response, c: Context) {
   const token = randomBytes(32).toString("hex"),
     expires = new Date(Date.now() + 12 * 3600000);
   await transaction(async (s) => {
+    const version = c.authVersion ?? 0;
+    const current = await User.findOneAndUpdate(
+      {
+        _id: c.user,
+        $or: [
+          { authVersion: version },
+          ...(version === 0 ? [{ authVersion: { $exists: false } }] : []),
+        ],
+      },
+      { $inc: { sessionCounter: 1 } },
+      { session: s },
+    );
+    check(current, "Credentials changed. Sign in again.", 401);
     await Session.deleteOne({ _id: hash(tokenOf(req)) }, { session: s });
     await Session.create(
       [
@@ -82,6 +104,7 @@ export async function grant(req: Request, res: Response, c: Context) {
           dairy: c.dairy,
           device: c.device,
           expires,
+          authVersion: c.authVersion ?? 0,
         },
       ],
       { session: s },
@@ -111,11 +134,24 @@ export async function identity(req: Request): Promise<Context> {
     expires: { $gt: new Date() },
   });
   check(session, "Sign in to continue. Local entries are preserved.", 401);
+  const user = await User.findById(session.user);
+  check(
+    user && (user.authVersion ?? 0) === (session.authVersion ?? 0),
+    "Sign in again",
+    401,
+  );
   const member = await Membership.findOne({
     dairy: session.dairy,
     user: session.user,
   });
   check(member, "Membership unavailable", 403);
+  check(role.safeParse(member.role).success, "Membership unavailable", 403);
+  if (process.env.NODE_ENV === "production")
+    check(
+      !(await Dairy.findById(session.dairy))?.demo,
+      "Demo accounts are disabled",
+      403,
+    );
   check(
     req.header("X-Workspace") ===
       session.user + "/" + session.dairy + "/" + session.device,
@@ -129,12 +165,48 @@ export async function identity(req: Request): Promise<Context> {
     role: member.role!,
   };
 }
+
+// Only a trusted deployment administrator calls this after verifying account ownership.
+// No public endpoint issues tokens or reveals whether an email exists.
+export async function issuePasswordReset(rawEmail: string) {
+  const address = email.parse(rawEmail),
+    token = randomBytes(32).toString("hex");
+  await transaction(async (s) => {
+    const user = await User.findOneAndUpdate(
+      { email: address },
+      { $inc: { sessionCounter: 1 } },
+      { session: s },
+    );
+    check(user, "Account unavailable", 404);
+    await PasswordReset.findOneAndUpdate(
+      { _id: user.id },
+      { tokenHash: hash(token), expires: new Date(Date.now() + 15 * 60000) },
+      { upsert: true, session: s },
+    );
+  });
+  return token;
+}
+export async function resetPassword(raw: unknown) {
+  const a = resetSchema.parse(raw);
+  const nextHash = await password(a.password);
+  await transaction(async (s) => {
+    const reset = await PasswordReset.findOneAndDelete(
+      { tokenHash: hash(a.token), expires: { $gt: new Date() } },
+      { session: s },
+    );
+    check(reset, "Reset token is invalid or expired", 400);
+    await User.updateOne(
+      { _id: reset.id },
+      { $set: { hash: nextHash }, $inc: { authVersion: 1 } },
+      { session: s },
+    );
+    await Session.deleteMany({ user: reset.id }, { session: s });
+  });
+  return { reset: true };
+}
 export async function addMember(c: Context, raw: unknown) {
   check(c.role === "owner", "Owner access required", 403);
-  const a = z
-    .object({ email, password: secret.optional(), role })
-    .strict()
-    .parse(raw);
+  const a = memberSchema.parse(raw);
   return transaction(async (s) => {
     let user = await User.findOne({ email: a.email }).session(s);
     if (!user) {

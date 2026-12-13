@@ -166,7 +166,14 @@ export default function Settings() {
             accept=".json"
             onChange={async (e) => {
               try {
-                const raw = JSON.parse(await e.target.files![0].text());
+                const file = e.target.files?.[0];
+                if (
+                  !file ||
+                  file.size > 8_000_000 ||
+                  !file.name.endsWith(".json")
+                )
+                  throw new Error("Choose a JSON backup smaller than 8 MB");
+                const raw = JSON.parse(await file.text());
                 const count = await recoverPending(db, identity, raw);
                 if (
                   confirm(
@@ -335,7 +342,14 @@ export default function Settings() {
                 accept=".json"
                 onChange={async (e) => {
                   try {
-                    const b = JSON.parse(await e.target.files![0].text());
+                    const file = e.target.files?.[0];
+                    if (
+                      !file ||
+                      file.size > 8_000_000 ||
+                      !file.name.endsWith(".json")
+                    )
+                      throw new Error("Choose a JSON backup smaller than 8 MB");
+                    const b = JSON.parse(await file.text());
                     setBackup(b);
                     setRestorePreview(
                       await api("/restore", identity, {

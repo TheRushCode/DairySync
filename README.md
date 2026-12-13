@@ -1,10 +1,12 @@
 # DairySync
 
+Security audit, verified fixes, recovery procedure and deployment checks: [docs/security-audit.md](docs/security-audit.md).
+
 An offline-first dairy collection application with React, TypeScript, Express, MongoDB replica-set transactions and Dexie.
 
 ## Run locally
 
-Requires Node 22.12+ (tested with Node 24.12), npm, and MongoDB 8.2 with mongod on PATH.
+Requires Node 24.24.0 or a newer 24.x security release (tested with 24.24.0), npm, and MongoDB 8.2 with mongod on PATH.
 
 1. Run `npm ci`.
 2. Copy `.env.example` to `.env`.

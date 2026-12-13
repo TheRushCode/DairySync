@@ -10,6 +10,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { promisify } from "node:util";
+import * as argon2 from "argon2";
 import type { Entry, Settings } from "@dairysync/domain";
 const crypt = promisify(scrypt);
 const options = { versionKey: false } as const;
@@ -20,6 +21,8 @@ export const User = mongoose.model(
       _id: String,
       email: { type: String, unique: true, required: true },
       hash: { type: String, required: true },
+      authVersion: { type: Number, default: 0 },
+      sessionCounter: { type: Number, default: 0 },
     },
     options,
   ),
@@ -55,6 +58,7 @@ export const Session = mongoose.model(
       user: String,
       dairy: String,
       device: String,
+      authVersion: { type: Number, default: 0 },
       expires: { type: Date, expires: 0 },
     },
     options,
@@ -66,6 +70,17 @@ export const Device = mongoose.model(
     { id: String, user: String, dairy: String, seen: Date, pending: Number },
     options,
   ).index({ dairy: 1, user: 1, id: 1 }, { unique: true }),
+);
+export const PasswordReset = mongoose.model(
+  "PasswordReset",
+  new Schema(
+    {
+      _id: String,
+      tokenHash: { type: String, required: true, unique: true },
+      expires: { type: Date, required: true, expires: 0 },
+    },
+    options,
+  ),
 );
 const schema = new Schema(
   {
@@ -104,6 +119,7 @@ export type Context = {
   dairy: string;
   device: string;
   role: string;
+  authVersion?: number;
 };
 export class Fault extends Error {
   constructor(
@@ -119,10 +135,23 @@ export function check(ok: unknown, msg: string, status = 422): asserts ok {
 export const now = () => new Date().toISOString();
 export const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 export async function password(s: string) {
-  const salt = randomBytes(16).toString("hex");
-  return salt + ":" + ((await crypt(s, salt, 64)) as Buffer).toString("hex");
+  return argon2.hash(s, {
+    type: argon2.argon2id,
+    memoryCost: 19456,
+    timeCost: 2,
+    parallelism: 1,
+  });
 }
 export async function verify(s: string, h: string) {
+  if (h.startsWith("$argon2id$")) {
+    try {
+      return await argon2.verify(h, s);
+    } catch {
+      return false;
+    }
+  }
+  // Read legacy hashes only, then upgrade on successful authentication.
+  if (!/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(h)) return false;
   const [salt, hex] = h.split(":");
   return timingSafeEqual(
     (await crypt(s, salt, 64)) as Buffer,
@@ -161,8 +190,36 @@ export function unseal(value: string, aad: string) {
     throw new Fault("Invalid encrypted data or installation key");
   }
 }
+export function validateProductionMongo(uri: string) {
+  const params = [...new URLSearchParams(uri.split("?")[1] || "")].map(
+    ([k, v]) => [k.toLowerCase(), v.toLowerCase()],
+  );
+  check(
+    /^mongodb(?:\+srv)?:\/\//.test(uri) &&
+      !params.some(
+        ([k, v]) =>
+          ((k === "tls" || k === "ssl") && v === "false") ||
+          ([
+            "tlsinsecure",
+            "tlsallowinvalidcertificates",
+            "tlsallowinvalidhostnames",
+          ].includes(k) &&
+            v === "true"),
+      ),
+    "Production requires verified MongoDB TLS",
+    503,
+  );
+  check(
+    uri.startsWith("mongodb+srv://") ||
+      params.some(([k, v]) => k === "tls" && v === "true"),
+    "Production requires MongoDB TLS",
+    503,
+  );
+}
 export async function connect() {
   dataKey();
+  if (process.env.NODE_ENV === "production")
+    validateProductionMongo(process.env.MONGO_URL || "");
   await mongoose.connect(
     process.env.MONGO_URL ||
       "mongodb://127.0.0.1:27019/dudhdairy?replicaSet=rs0",
@@ -187,7 +244,7 @@ export async function lock(c: Context, s: ClientSession) {
   const d = await Dairy.findOneAndUpdate(
     { _id: c.dairy },
     { $inc: { seq: 1 } },
-    { session: s, new: true },
+    { session: s, returnDocument: "after" },
   );
   check(d, "Dairy unavailable", 404);
   return d.settings as Settings;
@@ -208,7 +265,7 @@ export async function write(
   const d = await Dairy.findOneAndUpdate(
     { _id: c.dairy },
     { $inc: { seq: 1 } },
-    { session: s, new: true },
+    { session: s, returnDocument: "after" },
   );
   check(d, "Missing dairy");
   const row = {

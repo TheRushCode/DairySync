@@ -48,6 +48,7 @@ import {
 import { WorkspaceContext, settingsOf } from "./context";
 import type { Entry } from "@dairysync/domain";
 import { Field, SubmitForm, val } from "./ui";
+import ResetPassword from "./reset-password";
 const Collect = lazy(() => import("./collect")),
   Overview = lazy(() => import("./overview")),
   Farmers = lazy(() => import("./farmers")),
@@ -74,9 +75,7 @@ function Brand() {
       <span className="brand-icon">
         <Milk size={25} />
       </span>
-      <span>
-        DairySync
-      </span>
+      <span>DairySync</span>
     </Link>
   );
 }
@@ -155,9 +154,11 @@ function Landing() {
               <Link className="button" to="/register">
                 Set up your dairy →
               </Link>
-              <Link className="button secondary" to="/login?demo=1">
-                Explore synthetic demo
-              </Link>
+              {import.meta.env.DEV && (
+                <Link className="button secondary" to="/login?demo=1">
+                  Explore synthetic demo
+                </Link>
+              )}
             </div>
             <p className="language-note">मराठी · हिन्दी · English</p>
           </div>
@@ -282,7 +283,8 @@ function Login({
   onIdentity: (i: Identity) => void;
 }) {
   const navigate = useNavigate(),
-    demo = new URLSearchParams(location.search).has("demo");
+    demo =
+      import.meta.env.DEV && new URLSearchParams(location.search).has("demo");
   return (
     <div className="auth-page">
       <Brand />
@@ -336,6 +338,7 @@ function Login({
               type="password"
               name="password"
               minLength={12}
+              maxLength={128}
               autoComplete={register ? "new-password" : "current-password"}
               defaultValue={demo ? "Synthetic-Dairy-2026!" : ""}
               required
@@ -370,8 +373,8 @@ function Login({
           </Link>
         </p>
         <small>
-          Account recovery is handled by your deployment administrator. Pending
-          local entries remain on this device.
+          <Link to="/reset-password">Reset your password</Link>. Pending local
+          entries remain on this device.
         </small>
       </section>
       <Preferences />
@@ -664,6 +667,7 @@ function App() {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login onIdentity={setIdentity} />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route
           path="/register"
           element={<Login register onIdentity={setIdentity} />}

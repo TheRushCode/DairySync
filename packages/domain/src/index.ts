@@ -373,3 +373,90 @@ export function paymentState(rows: Entry[], s: Entry) {
 export function safeCell(s: string) {
   return /^[\s]*[=+@-]/.test(s) || /^[\t\r\n]/.test(s) ? "'" + s : s;
 }
+
+const action = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("farmer"),
+    id: id.optional(),
+    revision: z.number().int().optional(),
+    value: farmerSchema,
+  }),
+  z.strictObject({
+    type: z.literal("settings"),
+    revision: z.number().int(),
+    value: settingsSchema,
+  }),
+  z.strictObject({
+    type: z.literal("draft"),
+    id: id.optional(),
+    revision: z.number().int().optional(),
+    value: chartSchema,
+  }),
+  z.strictObject({
+    type: z.literal("publish"),
+    draft: id,
+    revision: z.number().int(),
+  }),
+  z.strictObject({
+    type: z.literal("charge"),
+    kind: z.enum(["advance", "feed", "openingAdvance", "openingPayable"]),
+    farmer: id,
+    date,
+    amount: paise,
+    note: short,
+  }),
+  z.strictObject({
+    type: z.literal("finalize"),
+    farmer: id,
+    start: date,
+    end: date,
+    acknowledge: z.boolean(),
+    expected: z.string().max(100000),
+  }),
+  z.strictObject({
+    type: z.literal("pay"),
+    settlement: id,
+    amount: paise,
+    date,
+    reference: short,
+  }),
+  z.strictObject({
+    type: z.literal("correct"),
+    original: id,
+    replacement: deliverySchema,
+    reason: short,
+    billingDate: date,
+  }),
+  z.strictObject({
+    type: z.literal("resolve"),
+    review: id,
+    decision: z.enum(["dismiss", "post"]),
+    reason: short,
+    billingDate: date,
+  }),
+]);
+export const commandSchema = z.strictObject({ key: z.uuid(), action }).strict();
+export const emailSchema = z
+  .email()
+  .max(180)
+  .transform((s) => s.toLowerCase());
+export const passwordSchema = z.string().min(12).max(128);
+export const credentialsSchema = z.strictObject({
+  email: emailSchema,
+  password: passwordSchema,
+  device: z.uuid(),
+});
+export const registrationSchema = credentialsSchema.extend({
+  name: short,
+  village: short,
+});
+export const loginSchema = credentialsSchema.extend({ dairy: id.optional() });
+export const memberSchema = z.strictObject({
+  email: emailSchema,
+  password: passwordSchema.optional(),
+  role,
+});
+export const resetSchema = z.strictObject({
+  token: z.string().regex(/^[a-f0-9]{64}$/),
+  password: passwordSchema,
+});

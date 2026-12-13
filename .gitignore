@@ -10,3 +10,9 @@ apps/web/dist/
 test-results/
 playwright-report/
 *.log
+*.p12
+*.pfx
+*.jks
+*.dump
+*.bak
+coverage/

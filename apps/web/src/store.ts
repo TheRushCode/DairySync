@@ -2,6 +2,11 @@ import Dexie, { type Table } from "dexie";
 import {
   deliverySchema,
   mutationSchema,
+  commandSchema,
+  registrationSchema,
+  loginSchema,
+  memberSchema,
+  resetSchema,
   journal,
   type Delivery,
   type Entry,
@@ -40,6 +45,19 @@ export class Store extends Dexie {
       projections: "id,farmer",
       meta: "key",
     });
+    this.on("ready", async () => {
+      const old = (await this.meta.toArray()).filter((r) =>
+        r.key.startsWith("command-{"),
+      );
+      for (const row of old) {
+        const key = await commandKey(row.key.slice("command-".length));
+        await this.transaction("rw", this.meta, async () => {
+          if (!(await this.meta.get(key)))
+            await this.meta.put({ key, value: row.value });
+          await this.meta.delete(row.key);
+        });
+      }
+    });
   }
 }
 export function device() {
@@ -73,6 +91,19 @@ export async function api(
   identity: Identity | null,
   body?: unknown,
 ) {
+  const schema = {
+    "/command": commandSchema,
+    "/auth/register": registrationSchema,
+    "/auth/login": loginSchema,
+    "/members": memberSchema,
+    "/auth/reset-password": resetSchema,
+  }[path];
+  if (schema) {
+    const parsed = schema.safeParse(body);
+    if (!parsed.success)
+      throw new Error("Invalid input. Check fields, lengths and precision.");
+    body = parsed.data;
+  }
   const response = await fetch("/api" + path, {
     method: body === undefined ? "GET" : "POST",
     credentials: "same-origin",
@@ -219,7 +250,15 @@ export async function sync(db: Store, i: Identity) {
 }
 export async function runCommand(db: Store, i: Identity, action: unknown) {
   // Persist the key before sending so a lost response can be retried safely.
-  const key = "command-" + JSON.stringify(action);
+  const key = await commandKey(JSON.stringify(action));
+  // Migrate an existing retry key without retaining its plaintext bank/UPI fields.
+  const legacy = "command-" + JSON.stringify(action);
+  await db.transaction("rw", db.meta, async () => {
+    const old = await db.meta.get(legacy);
+    if (old && !(await db.meta.get(key)))
+      await db.meta.put({ key, value: old.value });
+    await db.meta.delete(legacy);
+  });
   let cached = await db.meta.get(key);
   if (!cached) {
     cached = { key, value: crypto.randomUUID() };
@@ -229,6 +268,18 @@ export async function runCommand(db: Store, i: Identity, action: unknown) {
   await pull(db, i);
   await db.meta.delete(key);
   return result as Entry;
+}
+async function commandKey(serialized: string) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(serialized),
+  );
+  return (
+    "command-sha256-" +
+    Array.from(new Uint8Array(digest), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("")
+  );
 }
 export function download(name: string, value: unknown) {
   const url = URL.createObjectURL(

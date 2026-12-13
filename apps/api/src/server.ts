@@ -1,6 +1,6 @@
 import express from "express";
 import helmet from "helmet";
-import { rateLimit } from "express-rate-limit";
+import { limiter, accountLimiter } from "./limits";
 import { z } from "zod";
 import mongoose from "mongoose";
 import { fileURLToPath } from "node:url";
@@ -25,18 +25,36 @@ import {
   addMember,
   tokenOf,
   cookie,
+  resetPassword,
 } from "./auth";
 import { command, ingest } from "./operations";
 import { backup, restore } from "./backup";
 const app = express();
-if(process.env.NODE_ENV==="production"){
- check(!!process.env.MONGO_URL,"Production requires MONGO_URL",503);
- check(!!process.env.APP_ORIGIN?.startsWith("https://"),"Production requires an HTTPS APP_ORIGIN",503);
+const trustedOrigin = process.env.APP_ORIGIN || "http://localhost:5173";
+const parsedOrigin = new URL(trustedOrigin);
+check(
+  parsedOrigin.origin === trustedOrigin &&
+    !parsedOrigin.username &&
+    !parsedOrigin.password,
+  "APP_ORIGIN must be an exact origin",
+  503,
+);
+if (process.env.NODE_ENV === "production") {
+  check(!!process.env.MONGO_URL, "Production requires MONGO_URL", 503);
+  check(
+    !!process.env.APP_ORIGIN?.startsWith("https://"),
+    "Production requires an HTTPS APP_ORIGIN",
+    503,
+  );
 }
-if(process.env.TRUST_PROXY_HOPS){
- const hops=Number(process.env.TRUST_PROXY_HOPS);
- check(Number.isInteger(hops)&&hops>=0&&hops<=5,"Invalid TRUST_PROXY_HOPS",503);
- app.set("trust proxy",hops);
+if (process.env.TRUST_PROXY_HOPS) {
+  const hops = Number(process.env.TRUST_PROXY_HOPS);
+  check(
+    Number.isInteger(hops) && hops >= 0 && hops <= 5,
+    "Invalid TRUST_PROXY_HOPS",
+    503,
+  );
+  app.set("trust proxy", hops);
 }
 app.disable("x-powered-by");
 app.use((req, res, next) => {
@@ -47,7 +65,7 @@ app.use((req, res, next) => {
         JSON.stringify({
           event: "api_request",
           method: req.method,
-          path: req.path,
+          path: req.route?.path || "unmatched",
           status: res.statusCode,
           durationMs: Math.round(performance.now() - started),
         }),
@@ -56,7 +74,13 @@ app.use((req, res, next) => {
   next();
 });
 app.use(helmet());
-app.use(express.json({ limit: "8mb" }));
+app.use((_req, res, next) => {
+  res.setHeader(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(self)",
+  );
+  next();
+});
 app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   next();
@@ -64,8 +88,7 @@ app.use("/api", (_req, res, next) => {
 app.use("/api", (req, _res, next) => {
   if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     check(
-      req.header("Origin") ===
-        (process.env.APP_ORIGIN || "http://localhost:5173"),
+      req.header("Origin") === trustedOrigin,
       "Untrusted request origin",
       403,
     );
@@ -78,21 +101,22 @@ app.get("/api/health", (_req, res) =>
     .status(mongoose.connection.readyState === 1 ? 200 : 503)
     .json({ ready: mongoose.connection.readyState === 1 }),
 );
+app.use("/api", limiter("api-ip", 600, 60000));
 app.use(
   "/api/auth",
-  rateLimit({
-    windowMs: 900000,
-    limit: 30,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-  }),
+  limiter("auth-ip", 30, 900000),
+  express.json({ limit: "16kb", inflate: false }),
 );
 app.post("/api/auth/register", async (req, res) =>
   res.status(201).json(await grant(req, res, await register(req.body))),
 );
-app.post("/api/auth/login", async (req, res) =>
+app.post("/api/auth/login", accountLimiter, async (req, res) =>
   res.json(await grant(req, res, await authenticate(req.body))),
 );
+app.post("/api/auth/reset-password", async (req, res) => {
+  const result = await resetPassword(req.body);
+  res.clearCookie(cookie, { path: "/" }).json(result);
+});
 app.post("/api/auth/logout", async (req, res) => {
   await Session.deleteOne({ _id: hash(tokenOf(req)) });
   res.clearCookie(cookie, { path: "/" }).json({ signedOut: true });
@@ -101,11 +125,26 @@ app.use("/api", async (req, res, next) => {
   res.locals.context = await identity(req);
   next();
 });
+app.use("/api", limiter("user-api", 300, 60000, true));
+app.use(
+  ["/api/backup", "/api/restore", "/api/members"],
+  limiter("sensitive-user", 10, 900000, true),
+);
+app.use(
+  "/api/restore",
+  (_req, res, next) => {
+    check(res.locals.context.role === "owner", "Owner access required", 403);
+    next();
+  },
+  express.json({ limit: "8mb", inflate: false }),
+);
+app.use("/api", express.json({ limit: "256kb", inflate: false }));
 app.get("/api/changes", async (req, res) => {
   const cursor = z.coerce
     .number()
     .int()
     .min(0)
+    .max(Number.MAX_SAFE_INTEGER)
     .parse(req.query.cursor ?? 0);
   const rows = await RecordModel.find({
     dairy: res.locals.context.dairy,
@@ -173,13 +212,24 @@ app.post("/api/restore", async (req, res) =>
   res.json(await restore(res.locals.context, req.body)),
 );
 const webRoot = fileURLToPath(new URL("../../web/dist/", import.meta.url));
-if(process.env.API_ONLY!=="true")app.use(express.static(webRoot, { index: false }));
+app.use((req, res, next) => {
+  if (/(?:^|\/)\.|\.(?:map|pem|key|log|bak|sql)$/i.test(req.path)) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  next();
+});
+if (process.env.API_ONLY !== "true")
+  app.use(express.static(webRoot, { index: false }));
 app.get("/{*path}", (req, res) => {
   if (req.path.startsWith("/api/")) {
     res.status(404).json({ error: "Endpoint unavailable" });
     return;
   }
-  if(process.env.API_ONLY==="true"){res.status(404).json({error:"API service"});return}
+  if (process.env.API_ONLY === "true") {
+    res.status(404).json({ error: "API service" });
+    return;
+  }
   res.sendFile(webRoot + "index.html");
 });
 app.use(
@@ -189,19 +239,32 @@ app.use(
     res: express.Response,
     _next: express.NextFunction,
   ) => {
+    const parserStatus = [
+      "entity.too.large",
+      "entity.parse.failed",
+      "encoding.unsupported",
+    ].includes(err.type)
+      ? err.type === "entity.too.large"
+        ? 413
+        : err.type === "encoding.unsupported"
+          ? 415
+          : 400
+      : undefined;
     const status =
-      err instanceof Fault
+      parserStatus ??
+      (err instanceof Fault
         ? err.status
         : err instanceof z.ZodError
           ? 422
           : err.code === 11000
             ? 409
-            : 500;
+            : 500);
     if (status === 500)
       console.error(JSON.stringify({ event: "api_failure", name: err.name }));
     res.status(status).json({
-      error:
-        status === 500
+      error: parserStatus
+        ? "Invalid request body"
+        : status === 500
           ? "Request failed. Retry safely."
           : err instanceof z.ZodError
             ? "Invalid input. Check fields and precision."
@@ -211,15 +274,28 @@ app.use(
     });
   },
 );
-await connect();
-const server=app.listen(
+try {
+  await connect();
+} catch {
+  console.error(
+    JSON.stringify({
+      event: "startup_failure",
+      message: "Database or security configuration unavailable",
+    }),
+  );
+  process.exit(1);
+}
+const server = app.listen(
   Number(process.env.PORT || 4100),
-  process.env.BIND_HOST || (process.env.NODE_ENV==="production"?"0.0.0.0":"127.0.0.1"),
+  process.env.BIND_HOST ||
+    (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"),
   () => console.log("DairySync API listening"),
 );
-function shutdown(){
- server.close(()=>{void mongoose.disconnect().then(()=>process.exit(0))});
- setTimeout(()=>process.exit(1),10000).unref();
+function shutdown() {
+  server.close(() => {
+    void mongoose.disconnect().then(() => process.exit(0));
+  });
+  setTimeout(() => process.exit(1), 10000).unref();
 }
-process.on("SIGTERM",shutdown);
-process.on("SIGINT",shutdown);
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

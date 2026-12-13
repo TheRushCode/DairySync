@@ -1,3 +1,5 @@
+> Security update (2026-12-13): see [security-audit.md](security-audit.md) for the current dependency audit, recovery implementation and security regression results. Earlier results below are historical.
+
 # Verification record
 
 Release verification completed in this workspace on 7 December 2026, using the user's Asia/Calcutta date context.

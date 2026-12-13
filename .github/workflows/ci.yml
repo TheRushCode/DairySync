@@ -9,11 +9,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 24.24.0
           cache: npm
-      - run: npm ci
+      - run: npm ci --include=dev
+      - run: npm audit --audit-level=low
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - run: npm run security:scan
+      - name: Local security regression environment
+        run: |
+          docker run -d --name security-mongo -p 127.0.0.1:27019:27019 mongo:8.2 mongod --replSet rs0 --bind_ip_all --port 27019
+          for i in $(seq 1 30); do docker exec security-mongo mongosh --port 27019 --quiet --eval 'db.adminCommand({ping:1})' && break; sleep 1; done
+          docker exec security-mongo mongosh --port 27019 --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27019"}]})'
+      - name: Database and HTTP security tests
+        env:
+          MONGO_URL: mongodb://127.0.0.1:27019/dairysync_security_ci?replicaSet=rs0
+          DATA_KEY: abababababababababababababababababababababababababababababababab
+          NODE_ENV: test
+          APP_ORIGIN: http://localhost:4100
+        run: |
+          npm start > /tmp/dairysync-test-api.log 2>&1 &
+          for i in $(seq 1 30); do curl --fail http://localhost:4100/api/health && break; sleep 1; done
+          npm run integration
+          npm run test:http
+          npm run test:security

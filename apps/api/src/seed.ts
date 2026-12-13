@@ -1,8 +1,15 @@
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
 import { register, addMember } from "./auth";
-import { connect, User } from "./db";
+import { connect, User, check } from "./db";
 import { fixtures } from "./fixtures";
+check(
+  process.env.NODE_ENV !== "production" &&
+    /^mongodb:\/\/(127\.0\.0\.1|localhost):/.test(
+      process.env.MONGO_URL || "mongodb://127.0.0.1:",
+    ),
+  "Demo seeding is allowed only on a local development database",
+);
 await connect();
 for (const name of ["khed", "shirur"]) {
   const email = name + "@example.test";

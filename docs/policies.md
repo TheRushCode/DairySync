@@ -41,7 +41,7 @@ Corrections retain the original. Before allocation, a reversal debits payable an
 
 ## Sync and access
 
-Server sessions use random HttpOnly SameSite=Strict cookies, 12-hour expiration, and server-side invalidation. Mutations require an exact configured Origin and JSON content type. The client sends a workspace identity header, checked against the session, to prevent a tab using a different logged-in account. Passwords use salted scrypt. Login is rate limited. Sensitive bank/UPI fields use AES-256-GCM with tenant-associated data. Public projections mask bank details. Logs exclude request bodies and secrets.
+Server sessions use random HttpOnly SameSite=Strict cookies, 12-hour expiration, and server-side invalidation. Mutations require an exact configured Origin and JSON content type. The client sends a workspace identity header, checked against the session, to prevent a tab using a different logged-in account. Passwords use Argon2id (19 MiB, two iterations, parallelism one); successful legacy scrypt logins upgrade their hashes. Login and sensitive endpoints use shared MongoDB rate counters. Administrator-issued, single-use recovery tokens expire after 15 minutes and revoke all sessions when consumed. See security-audit.md for the recovery procedure. Sensitive bank/UPI fields use AES-256-GCM with tenant-associated data. Public projections mask bank details. Logs exclude request bodies and secrets.
 
 A provisioned tab can reload offline until its 12-hour lease expires. Session storage holds identity and expiry, without a bearer token. Closing the tab requires online login to reopen the workspace. Pending IndexedDB records remain. Offline access cannot instantly observe server revocation. Local operating-system or browser-profile access is outside the application access boundary.
 
@@ -67,7 +67,7 @@ The pending-work export is a separate, unencrypted JSON file containing local mu
 
 Local development runs an unauthenticated loopback-only replica set. Production requires HTTPS, a private MongoDB replica set with authentication/TLS, a persistent data volume, an independent DATA_KEY, and a matching APP_ORIGIN. Do not expose MongoDB publicly. Configure trusted reverse-proxy handling explicitly if IP-based rate limits are used behind a proxy.
 
-infra/compose.yaml provides a single-node deployment example for private testing behind an HTTPS reverse proxy. It does not configure highly available storage or automatic backups. Use deployment-managed MongoDB credentials and secret injection for an external authenticated replica set. The Docker configuration has not been exercised on this Windows host.
+infra/compose.yaml provides an application deployment example behind an HTTPS reverse proxy and requires an external authenticated TLS MongoDB replica set. It no longer starts an unauthenticated database alongside the production app. It does not configure highly available storage or automatic backups. Use deployment-managed MongoDB credentials and secret injection for an external authenticated replica set. The Docker configuration has not been exercised on this Windows host.
 
 GET /api/health reports database connection readiness. Startup verifies replica-set support and creates indexes. MongoDB uniqueness enforces tenant record IDs, source journal IDs, farmer codes, payment references, chart timestamps, membership pairs and idempotency keys.
 

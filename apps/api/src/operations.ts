@@ -2,20 +2,14 @@ import { z } from "zod";
 import type { ClientSession } from "mongoose";
 import {
   activeChart,
+  commandSchema,
   chartSchema,
   day,
-  deliverySchema,
-  farmerSchema,
-  id,
   journal,
   mutationSchema,
   paid,
-  paise,
   price,
   settlementPreview,
-  settingsSchema,
-  short,
-  date,
   type Posting,
   type Delivery,
   type Settings,
@@ -56,7 +50,6 @@ async function post(
     {
       source,
       farmer,
-      date,
       type,
       amount,
       lines: journal(type, amount, reverse),
@@ -167,70 +160,13 @@ export async function ingest(c: Context, m: Mutation) {
     return { key: m.key, state: "acknowledged" };
   });
 }
-const action = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("farmer"),
-    id: id.optional(),
-    revision: z.number().int().optional(),
-    value: farmerSchema,
-  }),
-  z.object({
-    type: z.literal("settings"),
-    revision: z.number().int(),
-    value: settingsSchema,
-  }),
-  z.object({
-    type: z.literal("draft"),
-    id: id.optional(),
-    revision: z.number().int().optional(),
-    value: chartSchema,
-  }),
-  z.object({
-    type: z.literal("publish"),
-    draft: id,
-    revision: z.number().int(),
-  }),
-  z.object({
-    type: z.literal("charge"),
-    kind: z.enum(["advance", "feed", "openingAdvance", "openingPayable"]),
-    farmer: id,
-    date,
-    amount: paise,
-    note: short,
-  }),
-  z.object({
-    type: z.literal("finalize"),
-    farmer: id,
-    start: date,
-    end: date,
-    acknowledge: z.boolean(),
-    expected: z.string().max(100000),
-  }),
-  z.object({
-    type: z.literal("pay"),
-    settlement: id,
-    amount: paise,
-    date,
-    reference: short,
-  }),
-  z.object({
-    type: z.literal("correct"),
-    original: id,
-    replacement: deliverySchema,
-    reason: short,
-    billingDate: date,
-  }),
-  z.object({
-    type: z.literal("resolve"),
-    review: id,
-    decision: z.enum(["dismiss", "post"]),
-    reason: short,
-    billingDate: date,
-  }),
-]);
-export const commandSchema = z.object({ key: z.uuid(), action }).strict();
+export { commandSchema } from "@dairysync/domain";
 export async function command(c: Context, raw: unknown) {
   const { key, action: a } = commandSchema.parse(raw);
+  // Authorization must run even when returning an existing idempotent result.
+  if (["farmer", "draft", "settings", "publish"].includes(a.type))
+    can(c, "owner");
+  else can(c, "owner", "accountant");
   return once(c, key, a, async (s, settings) => {
     if (a.type === "farmer" || a.type === "draft" || a.type === "settings") {
       can(c, "owner");

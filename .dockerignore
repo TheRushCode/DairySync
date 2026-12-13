@@ -10,4 +10,12 @@ node_modules
 test-results
 playwright-report
 apps/web/dist
+*.p12
+*.pfx
+*.jks
+*.dump
+*.bak
+*.log
+docs
+tests
 

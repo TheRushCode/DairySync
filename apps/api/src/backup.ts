@@ -26,7 +26,14 @@ export async function backup(c: Context) {
       rows.length <= 10000,
       "Use a database snapshot for this larger dairy",
     );
-    const receipts = await Receipt.find({ dairy: c.dairy }).session(s).lean();
+    const receipts = await Receipt.find({ dairy: c.dairy })
+      .limit(20001)
+      .session(s)
+      .lean();
+    check(
+      receipts.length <= 20000,
+      "Use a database snapshot for this larger dairy",
+    );
     const payload = seal(
       { version: 1, dairy: c.dairy, settings, rows, receipts },
       "backup:" + c.dairy,
@@ -47,13 +54,14 @@ export async function restore(c: Context, raw: unknown) {
   const a = z
     .object({
       commit: z.boolean(),
-      backup: z.object({
+      backup: z.strictObject({
         version: z.literal(1),
         dairy: z.string(),
         created: z.iso.datetime(),
         payload: z.string().max(7500000),
       }),
     })
+    .strict()
     .parse(raw);
   check(a.backup.dairy === c.dairy, "Backup belongs to another dairy", 403);
   const b = unseal(a.backup.payload, "backup:" + c.dairy);
@@ -61,7 +69,9 @@ export async function restore(c: Context, raw: unknown) {
     b.dairy === c.dairy &&
       b.version === 1 &&
       Array.isArray(b.rows) &&
-      Array.isArray(b.receipts),
+      b.rows.length <= 10000 &&
+      Array.isArray(b.receipts) &&
+      b.receipts.length <= 20000,
     "Invalid backup",
   );
   return transaction(async (s) => {

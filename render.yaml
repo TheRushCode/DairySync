@@ -8,7 +8,7 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
-        value: 24.12.0
+        value: 24.24.0
       - key: NODE_ENV
         value: production
       - key: BIND_HOST

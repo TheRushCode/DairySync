@@ -4,13 +4,15 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=24.24.0 <25"
   },
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
   "scripts": {
+    "prebuild": "node scripts/check-runtime.mjs",
+    "prestart": "node scripts/check-runtime.mjs",
     "dev": "concurrently -k \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "tsx watch apps/api/src/server.ts",
     "dev:web": "vite --config apps/web/vite.config.ts",
@@ -21,6 +23,9 @@
     "integration": "tsx --test tests/integration.test.ts",
     "e2e": "playwright test",
     "seed": "tsx apps/api/src/seed.ts",
+    "password:reset": "tsx apps/api/src/reset-password.ts",
+    "test:security": "tsx --test tests/security.test.ts",
+    "security:scan": "node scripts/security-scan.mjs",
     "migrate": "tsx apps/api/src/migrate.ts",
     "start": "tsx apps/api/src/server.ts",
     "db:local": "node scripts/mongo.mjs",
@@ -30,6 +35,7 @@
   "dependencies": {
     "@fontsource/inter": "5.2.8",
     "@fontsource/noto-sans-devanagari": "5.2.8",
+    "argon2": "0.45.3",
     "dexie": "4.2.1",
     "dotenv": "17.2.3",
     "express": "5.1.0",
@@ -37,12 +43,12 @@
     "helmet": "8.1.0",
     "i18next": "27.2.11",
     "lucide-react": "0.554.0",
-    "mongoose": "8.24.12",
+    "mongoose": "9.13.4",
     "react": "19.2.1",
     "react-dom": "19.2.1",
     "react-i18next": "16.3.5",
     "react-router-dom": "7.18.7",
-    "tsx": "4.21.0",
+    "tsx": "4.23.16",
     "write-excel-file": "4.1.1",
     "zod": "4.6.7"
   },
