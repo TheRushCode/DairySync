@@ -151,7 +151,7 @@ function Landing() {
             </h1>
             <p className="lead">
               A simpler day at your dairy. Collect milk, keep every farmer’s
-              khata clear, and settle with confidence—even when the internet
+              khata clear, and settle with confidence even when the internet
               takes a break.
             </p>
             <div className="actions">
