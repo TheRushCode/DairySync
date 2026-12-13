@@ -404,7 +404,7 @@ export default function Settings() {
                   <input name="email" type="email" required />
                 </Field>
                 <Field label="Initial password · new accounts">
-                  <input name="password" type="password" minLength={12} />
+                  <input name="password" type="password" minLength={8} />
                 </Field>
                 <Field label="Role">
                   <select name="role">

@@ -345,7 +345,7 @@ function Login({
             <input
               type="password"
               name="password"
-              minLength={12}
+              minLength={8}
               maxLength={128}
               autoComplete={register ? "new-password" : "current-password"}
               defaultValue={demo ? "Synthetic-Dairy-2026!" : ""}

@@ -43,7 +43,7 @@ export default function ResetPassword() {
         ) : (
           <>
             <p>
-              Choose a unique password with 12–128 characters. A longer
+              Choose a unique password with 8–128 characters. A longer
               passphrase is recommended.
             </p>
             <SubmitForm
@@ -90,7 +90,7 @@ export default function ResetPassword() {
                   autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  minLength={12}
+                  minLength={8}
                   maxLength={128}
                   aria-describedby="password-strength"
                   required
@@ -104,7 +104,7 @@ export default function ResetPassword() {
                   name="confirm"
                   type={visible ? "text" : "password"}
                   autoComplete="new-password"
-                  minLength={12}
+                  minLength={8}
                   maxLength={128}
                   required
                 />
