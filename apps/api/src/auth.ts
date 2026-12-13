@@ -8,8 +8,10 @@ import {
   loginSchema,
   memberSchema,
   resetSchema,
+  forgotSchema,
 } from "@dairysync/domain";
 import {
+  Fault,
   Dairy,
   Device,
   Membership,
@@ -24,6 +26,9 @@ import {
   write,
   type Context,
 } from "./db";
+import { beginVerification, VerificationTicket } from "./email-verification";
+import { challengeConfig } from "./email/config";
+import { mailer } from "./email/service";
 const dummyHash = password(randomBytes(32).toString("hex"));
 export const registerSchema = registrationSchema;
 export const cookie = "dd_session";
@@ -78,7 +83,56 @@ export async function authenticate(raw: unknown) {
     authVersion: user.authVersion ?? 0,
   };
 }
+export async function checkedContext(c: Context): Promise<Context> {
+  const member = await Membership.findOne({ user: c.user, dairy: c.dairy });
+  check(
+    member && role.safeParse(member.role).success,
+    "Membership unavailable",
+    403,
+  );
+  const dairy = await Dairy.findById(c.dairy);
+  check(dairy, "Dairy unavailable", 403);
+  check(
+    process.env.NODE_ENV !== "production" || !dairy.demo,
+    "Demo accounts are disabled",
+    403,
+  );
+  return { ...c, role: member.role! };
+}
+export async function registrationFlow(raw: unknown) {
+  const a = registerSchema.parse(raw);
+  let c: Context;
+  try {
+    c = await register(a);
+  } catch (e) {
+    if ((e as { code?: number }).code !== 11000) throw e;
+    // A password-proven retry may recover only the existing pending account.
+    const existing = await User.findOne({ email: a.email });
+    if (
+      !existing ||
+      existing.isEmailVerified ||
+      !(await verify(a.password, existing.hash))
+    )
+      throw new Fault(
+        "Account already exists. Sign in or reset your password.",
+        409,
+        "ACCOUNT_EXISTS",
+      );
+    c = await authenticate({
+      email: a.email,
+      password: a.password,
+      device: a.device,
+    });
+  }
+  return beginVerification(c);
+}
+export async function loginFlow(raw: unknown) {
+  const c = await authenticate(raw);
+  const user = await User.findById(c.user);
+  return user?.isEmailVerified === true ? c : beginVerification(c);
+}
 export async function grant(req: Request, res: Response, c: Context) {
+  c = await checkedContext(c);
   const token = randomBytes(32).toString("hex"),
     expires = new Date(Date.now() + 12 * 3600000);
   await transaction(async (s) => {
@@ -86,6 +140,7 @@ export async function grant(req: Request, res: Response, c: Context) {
     const current = await User.findOneAndUpdate(
       {
         _id: c.user,
+        isEmailVerified: true,
         $or: [
           { authVersion: version },
           ...(version === 0 ? [{ authVersion: { $exists: false } }] : []),
@@ -140,6 +195,12 @@ export async function identity(req: Request): Promise<Context> {
     "Sign in again",
     401,
   );
+  if (user.isEmailVerified !== true)
+    throw new Fault(
+      "Verify your email before continuing",
+      403,
+      "EMAIL_VERIFICATION_REQUIRED",
+    );
   const member = await Membership.findOne({
     dairy: session.dairy,
     user: session.user,
@@ -180,7 +241,10 @@ export async function issuePasswordReset(rawEmail: string) {
     check(user, "Account unavailable", 404);
     await PasswordReset.findOneAndUpdate(
       { _id: user.id },
-      { tokenHash: hash(token), expires: new Date(Date.now() + 15 * 60000) },
+      {
+        tokenHash: hash(token),
+        expires: new Date(Date.now() + challengeConfig().resetExpiry),
+      },
       { upsert: true, session: s },
     );
   });
@@ -188,20 +252,44 @@ export async function issuePasswordReset(rawEmail: string) {
 }
 export async function resetPassword(raw: unknown) {
   const a = resetSchema.parse(raw);
-  const nextHash = await password(a.password);
-  await transaction(async (s) => {
-    const reset = await PasswordReset.findOneAndDelete(
-      { tokenHash: hash(a.token), expires: { $gt: new Date() } },
+  const nextHash = await password((a.newPassword || a.password)!);
+  const changedEmail = await transaction(async (s) => {
+    const reset = await PasswordReset.findOne({
+      tokenHash: hash(a.token),
+    }).session(s);
+    if (!reset)
+      throw new Fault(
+        "Reset link is invalid or expired",
+        400,
+        "INVALID_RESET_TOKEN",
+      );
+    if (!reset.expires || reset.expires.getTime() <= Date.now())
+      throw new Fault(
+        "Reset link expired. Request a new link.",
+        400,
+        "RESET_TOKEN_EXPIRED",
+      );
+    await PasswordReset.deleteOne(
+      { _id: reset.id, tokenHash: hash(a.token) },
       { session: s },
     );
-    check(reset, "Reset token is invalid or expired", 400);
     await User.updateOne(
       { _id: reset.id },
-      { $set: { hash: nextHash }, $inc: { authVersion: 1 } },
+      {
+        $set: { hash: nextHash, passwordChangedAt: new Date() },
+        $inc: { authVersion: 1 },
+      },
       { session: s },
     );
     await Session.deleteMany({ user: reset.id }, { session: s });
+    await VerificationTicket.deleteMany({ user: reset.id }, { session: s });
+    return (await User.findById(reset.id).session(s))!.email;
   });
+  try {
+    await mailer.sendPasswordChangedEmail(changedEmail);
+  } catch {
+    /* Password remains changed. Never expose provider details. */
+  }
   return { reset: true };
 }
 export async function addMember(c: Context, raw: unknown) {
@@ -231,4 +319,24 @@ export async function addMember(c: Context, raw: unknown) {
       role: a.role,
     });
   });
+}
+
+// The same bounded delay applies to existing, absent and delivery-failure cases.
+export const recoveryPrivacy = {
+  wait: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+};
+export async function forgotPassword(raw: unknown) {
+  const { email: address } = forgotSchema.parse(raw),
+    started = Date.now();
+  try {
+    const token = await issuePasswordReset(address);
+    await mailer.sendPasswordResetEmail(address, token);
+  } catch {
+    /* Generic public response; no recipient/provider/credential details. */
+  }
+  await recoveryPrivacy.wait(Math.max(0, 11000 - (Date.now() - started)));
+  return {
+    message:
+      "If an account exists with this email address, a password reset link will be sent shortly.",
+  };
 }

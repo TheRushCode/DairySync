@@ -56,7 +56,10 @@ export function limiter(
     ...(perUser
       ? { keyGenerator: (_req, res) => res.locals.context.user as string }
       : {}),
-    message: { error: "Too many requests. Try again later." },
+    message: {
+      code: "RATE_LIMIT_EXCEEDED",
+      error: "Too many requests. Try again later.",
+    },
   });
 }
 export const accountLimiter = rateLimit({
@@ -69,5 +72,23 @@ export const accountLimiter = rateLimit({
     typeof req.body?.email === "string"
       ? hash(req.body.email.trim().toLowerCase().slice(0, 180))
       : "invalid",
-  message: { error: "Too many requests. Try again later." },
+  message: {
+    code: "RATE_LIMIT_EXCEEDED",
+    error: "Too many requests. Try again later.",
+  },
+});
+export const forgotAccountLimiter = rateLimit({
+  windowMs: 3600000,
+  limit: 5,
+  store: new MongoStore("forgot-account"),
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: (req) =>
+    typeof req.body?.email === "string"
+      ? hash(req.body.email.trim().toLowerCase().slice(0, 180))
+      : "invalid",
+  message: {
+    code: "RATE_LIMIT_EXCEEDED",
+    error: "Too many requests. Try again later.",
+  },
 });

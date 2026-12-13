@@ -1,9 +1,13 @@
+import {
+  startMockAPI,
+  registerHTTPFixture,
+  verifiedFixture,
+} from "./auth-support";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, scryptSync } from "node:crypto";
 import mongoose from "mongoose";
 import {
-  connect,
   password,
   verify,
   User,
@@ -33,8 +37,11 @@ assert.match(
 );
 const origin = process.env.TEST_ORIGIN || "http://localhost:4100";
 assert.match(origin, /^http:\/\/(localhost|127\.0\.0\.1):/);
-await connect();
-after(() => mongoose.disconnect());
+const server = await startMockAPI();
+after(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await mongoose.disconnect();
+});
 async function request(
   path: string,
   body?: unknown,
@@ -102,15 +109,37 @@ test("legacy hashes upgrade after authentication", async () => {
   assert.match((await User.findById(c.user))!.hash, /^\$argon2id\$/);
 });
 test("production rejects demo logins and existing demo sessions", async () => {
-  const a = credentials(), c = await register(a, true), token = "cd".repeat(32);
-  await Session.create({ _id: hash(token), user: c.user, dairy: c.dairy, device: c.device, expires: new Date(Date.now() + 60000) });
-  assert.equal(tokenOf({ headers: { cookie: `other-dd_session=${token}` } } as any), "");
+  const a = credentials(),
+    c = await register(a, true),
+    token = "cd".repeat(32);
+  await Session.create({
+    _id: hash(token),
+    user: c.user,
+    dairy: c.dairy,
+    device: c.device,
+    expires: new Date(Date.now() + 60000),
+  });
+  assert.equal(
+    tokenOf({ headers: { cookie: `other-dd_session=${token}` } } as any),
+    "",
+  );
   const prior = process.env.NODE_ENV;
   try {
     process.env.NODE_ENV = "production";
-    await assert.rejects(authenticate({ email: a.email, password: a.password, device: a.device }), { status: 403 });
-    await assert.rejects(identity({ headers: { cookie: `dd_session=${token}` }, header: () => `${c.user}/${c.dairy}/${c.device}` } as any), { status: 403 });
-  } finally { process.env.NODE_ENV = prior; }
+    await assert.rejects(
+      authenticate({ email: a.email, password: a.password, device: a.device }),
+      { status: 403 },
+    );
+    await assert.rejects(
+      identity({
+        headers: { cookie: `dd_session=${token}` },
+        header: () => `${c.user}/${c.dairy}/${c.device}`,
+      } as any),
+      { status: 403 },
+    );
+  } finally {
+    process.env.NODE_ENV = prior;
+  }
 });
 test("command replay rechecks role and tenant boundaries", async () => {
   const a = await register(credentials()),
@@ -197,6 +226,7 @@ test("recovery stores only hash, expires, is single use, and revokes sessions", 
 test("production cookies are secure; concurrent reset and stale login cannot restore a session", async () => {
   const a = credentials(),
     c = await register(a);
+  await verifiedFixture(c.user);
   const prior = process.env.NODE_ENV;
   let rawToken = "",
     options: any;
@@ -232,8 +262,8 @@ test("production cookies are secure; concurrent reset and stale login cannot res
 });
 test("HTTP headers, validation, CSRF, expiry and authorization", async (t) => {
   const a = credentials(),
-    registered = await request("/api/auth/register", a);
-  assert.equal(registered.status, 201);
+    registered = await registerHTTPFixture(origin, a);
+  assert.equal(registered.status, 200);
   const cookie = registered.headers.get("set-cookie")!.split(";")[0],
     identity = await registered.json();
   assert.match(registered.headers.get("set-cookie")!, /HttpOnly/);
@@ -247,6 +277,7 @@ test("HTTP headers, validation, CSRF, expiry and authorization", async (t) => {
         password: op.password,
         role: "operator",
       });
+      await verifiedFixture((await User.findOne({ email: op.email }))!.id);
       const login = await request("/api/auth/login", {
         email: op.email,
         password: op.password,

@@ -1,3 +1,5 @@
+> Email authentication update: [email-authentication.md](email-authentication.md) supersedes this report’s historical recovery-token-file procedure. The administrator command now emails recovery links and never writes token files.
+
 # DairySync security audit â€” 13 December 2026
 
 ## Outcome and scope

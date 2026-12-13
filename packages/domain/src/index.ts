@@ -437,9 +437,11 @@ const action = z.discriminatedUnion("type", [
 ]);
 export const commandSchema = z.strictObject({ key: z.uuid(), action }).strict();
 export const emailSchema = z
-  .email()
+  .string()
+  .trim()
+  .toLowerCase()
   .max(180)
-  .transform((s) => s.toLowerCase());
+  .pipe(z.email());
 export const passwordSchema = z.string().min(12).max(128);
 export const credentialsSchema = z.strictObject({
   email: emailSchema,
@@ -456,7 +458,37 @@ export const memberSchema = z.strictObject({
   password: passwordSchema.optional(),
   role,
 });
-export const resetSchema = z.strictObject({
-  token: z.string().regex(/^[a-f0-9]{64}$/),
-  password: passwordSchema,
+export const resetSchema = z
+  .strictObject({
+    token: z.string().regex(/^[a-f0-9]{64}$/),
+    password: passwordSchema.optional(),
+    newPassword: passwordSchema.optional(),
+    confirmPassword: passwordSchema.optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (
+      (!v.password && !v.newPassword) ||
+      (v.password && v.newPassword) ||
+      (v.newPassword && v.newPassword !== v.confirmPassword)
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Provide matching new passwords",
+      });
+  });
+export const verificationSchema = z.strictObject({
+  verificationChallenge: z.string().regex(/^[a-f0-9]{64}$/),
+  otp: z.string().regex(/^\d{6}$/),
 });
+export const resendSchema = verificationSchema.omit({ otp: true });
+export const forgotSchema = z.strictObject({ email: emailSchema });
+export type VerificationRequired = {
+  code: "EMAIL_VERIFICATION_REQUIRED";
+  verificationChallenge: string;
+  maskedEmail: string;
+  expiresAt: string;
+  resendAt: string;
+  challengeExpiresAt: string;
+  delivery: "sent" | "cooldown" | "failed";
+  deliveryCode?: string;
+};

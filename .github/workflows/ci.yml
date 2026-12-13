@@ -33,8 +33,7 @@ jobs:
           NODE_ENV: test
           APP_ORIGIN: http://localhost:4100
         run: |
-          npm start > /tmp/dairysync-test-api.log 2>&1 &
-          for i in $(seq 1 30); do curl --fail http://localhost:4100/api/health && break; sleep 1; done
           npm run integration
           npm run test:http
           npm run test:security
+          npm run test:email

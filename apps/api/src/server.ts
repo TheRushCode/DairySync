@@ -18,15 +18,20 @@ import {
   lock,
 } from "./db";
 import {
-  register,
-  authenticate,
   grant,
   identity,
   addMember,
   tokenOf,
   cookie,
   resetPassword,
+  registrationFlow,
+  loginFlow,
+  checkedContext,
+  forgotPassword,
 } from "./auth";
+import { verifyEmail, resendOTP } from "./email-verification";
+import { validateEmailEnvironment } from "./email/config";
+import { forgotAccountLimiter } from "./limits";
 import { command, ingest } from "./operations";
 import { backup, restore } from "./backup";
 const app = express();
@@ -107,11 +112,27 @@ app.use(
   limiter("auth-ip", 30, 900000),
   express.json({ limit: "16kb", inflate: false }),
 );
-app.post("/api/auth/register", async (req, res) =>
-  res.status(201).json(await grant(req, res, await register(req.body))),
+app.post("/api/auth/register", accountLimiter, async (req, res) =>
+  res.status(202).json(await registrationFlow(req.body)),
 );
-app.post("/api/auth/login", accountLimiter, async (req, res) =>
-  res.json(await grant(req, res, await authenticate(req.body))),
+app.post("/api/auth/login", accountLimiter, async (req, res) => {
+  const result = await loginFlow(req.body);
+  if ("code" in result) {
+    res.status(202).json(result);
+    return;
+  }
+  res.json(await grant(req, res, result));
+});
+app.post("/api/auth/verify-email", async (req, res) =>
+  res.json(
+    await grant(req, res, await checkedContext(await verifyEmail(req.body))),
+  ),
+);
+app.post("/api/auth/resend-otp", async (req, res) =>
+  res.json(await resendOTP(req.body)),
+);
+app.post("/api/auth/forgot-password", forgotAccountLimiter, async (req, res) =>
+  res.json(await forgotPassword(req.body)),
 );
 app.post("/api/auth/reset-password", async (req, res) => {
   const result = await resetPassword(req.body);
@@ -261,7 +282,15 @@ app.use(
             : 500);
     if (status === 500)
       console.error(JSON.stringify({ event: "api_failure", name: err.name }));
+    if (err instanceof Fault && err.retryAfter)
+      res.setHeader("Retry-After", String(err.retryAfter));
     res.status(status).json({
+      ...(err instanceof Fault && err.code
+        ? {
+            code: err.code,
+            ...(err.retryAfter ? { retryAfter: err.retryAfter } : {}),
+          }
+        : {}),
       error: parserStatus
         ? "Invalid request body"
         : status === 500
@@ -274,28 +303,39 @@ app.use(
     });
   },
 );
-try {
-  await connect();
-} catch {
-  console.error(
-    JSON.stringify({
-      event: "startup_failure",
-      message: "Database or security configuration unavailable",
-    }),
+export async function startServer() {
+  try {
+    validateEmailEnvironment();
+    await connect();
+  } catch {
+    console.error(
+      JSON.stringify({
+        event: "startup_failure",
+        message: "Database or security configuration unavailable",
+      }),
+    );
+    process.exit(1);
+  }
+  const server = app.listen(
+    Number(process.env.PORT || 4100),
+    process.env.BIND_HOST ||
+      (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"),
+    () => console.log("DairySync API listening"),
   );
-  process.exit(1);
+  function shutdown() {
+    server.close(() => {
+      void mongoose.disconnect().then(() => process.exit(0));
+    });
+    setTimeout(() => process.exit(1), 10000).unref();
+  }
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+  return server;
 }
-const server = app.listen(
-  Number(process.env.PORT || 4100),
-  process.env.BIND_HOST ||
-    (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"),
-  () => console.log("DairySync API listening"),
-);
-function shutdown() {
-  server.close(() => {
-    void mongoose.disconnect().then(() => process.exit(0));
-  });
-  setTimeout(() => process.exit(1), 10000).unref();
-}
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
+export { app };
+if (
+  process.argv[1] &&
+  fileURLToPath(import.meta.url).toLowerCase() ===
+    (await import("node:path")).resolve(process.argv[1]).toLowerCase()
+)
+  await startServer();

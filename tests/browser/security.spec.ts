@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, verifyRegistration } from "./auth-fixture";
 
 test("stored HTML is text and failed commands do not persist bank details", async ({
   page,
@@ -8,16 +8,16 @@ test("stored HTML is text and failed commands do not persist bank details", asyn
     dialogs++;
     void d.dismiss();
   });
+  const email = `browser-security-${Date.now()}@example.test`;
   await page.goto("/register");
-  await page
-    .getByLabel("Email", { exact: true })
-    .fill(`browser-security-${Date.now()}@example.test`);
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page
     .getByLabel("Password", { exact: true })
     .fill("Browser-security-2026!");
   await page.getByLabel("Dairy name").fill("Security browser test");
   await page.getByLabel("Village", { exact: true }).fill("Test");
   await page.getByRole("button", { name: "Create dairy", exact: true }).click();
+  await verifyRegistration(page, email);
   await expect(
     page.getByRole("heading", { name: "Milk Collection", exact: true }),
   ).toBeVisible();

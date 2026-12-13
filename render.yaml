@@ -21,3 +21,15 @@ services:
         sync: false
       - key: APP_ORIGIN
         sync: false
+      - key: EMAIL_PROVIDER
+        value: brevo-api
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: DairySync
+      - key: EMAIL_FROM_ADDRESS
+        sync: false
+      - key: FRONTEND_URL
+        value: https://dairy-sync-nine.vercel.app
+      - key: EMAIL_OTP_SECRET
+        sync: false

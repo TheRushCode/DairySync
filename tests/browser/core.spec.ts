@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./auth-fixture";
 import { mkdir } from "node:fs/promises";
 test("collection survives offline reload, syncs once and prints Devanagari", async ({
   page,

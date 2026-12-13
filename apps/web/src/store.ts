@@ -7,6 +7,9 @@ import {
   loginSchema,
   memberSchema,
   resetSchema,
+  verificationSchema,
+  resendSchema,
+  forgotSchema,
   journal,
   type Delivery,
   type Entry,
@@ -82,6 +85,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public code?: string,
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -97,6 +102,9 @@ export async function api(
     "/auth/login": loginSchema,
     "/members": memberSchema,
     "/auth/reset-password": resetSchema,
+    "/auth/verify-email": verificationSchema,
+    "/auth/resend-otp": resendSchema,
+    "/auth/forgot-password": forgotSchema,
   }[path];
   if (schema) {
     const parsed = schema.safeParse(body);
@@ -121,7 +129,14 @@ export async function api(
   });
   const data = await response.json();
   if (!response.ok)
-    throw new ApiError(data.error || "Request failed", response.status);
+    throw new ApiError(
+      data.error || "Request failed",
+      response.status,
+      data.code,
+      data.retryAfter ||
+        Number(response.headers.get("Retry-After")) ||
+        undefined,
+    );
   return data;
 }
 export async function saveDelivery(db: Store, i: Identity, delivery: Delivery) {

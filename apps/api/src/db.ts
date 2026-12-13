@@ -23,6 +23,9 @@ export const User = mongoose.model(
       hash: { type: String, required: true },
       authVersion: { type: Number, default: 0 },
       sessionCounter: { type: Number, default: 0 },
+      isEmailVerified: { type: Boolean, default: false },
+      emailVerifiedAt: { type: Date, default: null },
+      passwordChangedAt: { type: Date, default: null },
     },
     options,
   ),
@@ -125,6 +128,8 @@ export class Fault extends Error {
   constructor(
     message: string,
     public status = 422,
+    public code?: string,
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -216,14 +221,18 @@ export function validateProductionMongo(uri: string) {
     503,
   );
 }
-export async function connect() {
+export async function connect(createIndexes = true) {
   dataKey();
   if (process.env.NODE_ENV === "production")
     validateProductionMongo(process.env.MONGO_URL || "");
   await mongoose.connect(
     process.env.MONGO_URL ||
       "mongodb://127.0.0.1:27019/dudhdairy?replicaSet=rs0",
-    { serverSelectionTimeoutMS: 6000 },
+    {
+      serverSelectionTimeoutMS: 6000,
+      autoIndex: createIndexes,
+      autoCreate: createIndexes,
+    },
   );
   const hello = await mongoose.connection.db!.admin().command({ hello: 1 });
   check(
@@ -231,8 +240,9 @@ export async function connect() {
     "MongoDB replica set required",
     503,
   );
-  for (const model of Object.values(mongoose.models))
-    await model.createIndexes();
+  if (createIndexes)
+    for (const model of Object.values(mongoose.models))
+      await model.createIndexes();
 }
 export function transaction<T>(fn: (s: ClientSession) => Promise<T>) {
   return mongoose.connection.transaction(fn, {

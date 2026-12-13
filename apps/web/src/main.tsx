@@ -49,6 +49,8 @@ import { WorkspaceContext, settingsOf } from "./context";
 import type { Entry } from "@dairysync/domain";
 import { Field, SubmitForm, val } from "./ui";
 import ResetPassword from "./reset-password";
+import VerifyEmail, { storeVerification } from "./verify-email";
+import ForgotPassword from "./forgot-password";
 const Collect = lazy(() => import("./collect")),
   Overview = lazy(() => import("./overview")),
   Farmers = lazy(() => import("./farmers")),
@@ -313,6 +315,12 @@ function Login({
               null,
               body,
             );
+            if (i.code === "EMAIL_VERIFICATION_REQUIRED") {
+              sessionStorage.removeItem("identity");
+              storeVerification(i);
+              navigate("/verify-email");
+              return;
+            }
             const db = new Store(i);
             try {
               await pull(db, i);
@@ -373,7 +381,7 @@ function Login({
           </Link>
         </p>
         <small>
-          <Link to="/reset-password">Reset your password</Link>. Pending local
+          <Link to="/forgot-password">Forgot Password?</Link> Pending local
           entries remain on this device.
         </small>
       </section>
@@ -408,7 +416,10 @@ function Workspace({
       await sync(db, identity);
     } catch (e) {
       setMessage((e as Error).message);
-      if (e instanceof ApiError && e.status === 401) {
+      if (
+        e instanceof ApiError &&
+        (e.status === 401 || e.code === "EMAIL_VERIFICATION_REQUIRED")
+      ) {
         sessionStorage.removeItem("identity");
         onIdentity(null);
       }
@@ -667,6 +678,25 @@ function App() {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login onIdentity={setIdentity} />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route
+          path="/verify-email"
+          element={
+            <VerifyEmail
+              onIdentity={async (i) => {
+                const db = new Store(i);
+                try {
+                  await pull(db, i);
+                } finally {
+                  db.close();
+                }
+                saveIdentity(i);
+                setIdentity(i);
+                location.assign("/app/collect");
+              }}
+            />
+          }
+        />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route
           path="/register"

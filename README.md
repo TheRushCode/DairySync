@@ -1,5 +1,7 @@
 # DairySync
 
+Email OTP verification, Brevo setup, password recovery and migration: [docs/email-authentication.md](docs/email-authentication.md).
+
 Security audit, verified fixes, recovery procedure and deployment checks: [docs/security-audit.md](docs/security-audit.md).
 
 An offline-first dairy collection application with React, TypeScript, Express, MongoDB replica-set transactions and Dexie.
@@ -12,10 +14,10 @@ Requires Node 24.24.0 or a newer 24.x security release (tested with 24.24.0), np
 2. Copy `.env.example` to `.env`.
 3. Generate DATA_KEY with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` and put the output in .env. Keep it secret and preserve it for backup recovery.
 4. Run `npm run db:local` in a terminal. Data stays in .local/mongo. The script initializes a single-node replica set on loopback port 27019.
-5. Run `npm run migrate`, then `npm run seed`.
+5. Configure the Brevo variables and independent EMAIL_OTP_SECRET from [the email setup guide](docs/email-authentication.md). For Vite development, set both FRONTEND_URL and APP_ORIGIN to http://localhost:5173. Run `npm run migrate`; register with a real inbox to receive the verification OTP.
 6. Run `npm run dev` and open http://localhost:5173.
 
-For offline operation, use the production build. Run `npm run build`, set APP_ORIGIN=http://localhost:4100, then run `npm start` and open http://localhost:4100. Sign in while online and wait for the service worker to install. Reload once before testing offline. Development mode does not install a worker.
+For offline operation, use the production build. Run `npm run build`, set APP_ORIGIN and FRONTEND_URL to http://localhost:4100 in non-production local mode, then run `npm start` and open http://localhost:4100. Sign in and verify email while online, and wait for the service worker to install. Reload once before testing offline. Development mode does not install a worker.
 
 The current workspace is configured for the built application on port 4100. Switch APP_ORIGIN back to http://localhost:5173 when using the Vite development command.
 
@@ -24,6 +26,8 @@ The generated local .env contains a random installation key. Never commit it.
 ## Synthetic demonstration
 
 Seed data creates two isolated dairies. Every identity and rate is fictional.
+
+The optional `npm run seed` is restricted to local development. Its example.test addresses cannot receive real email. Automated browser fixtures use an in-memory mail mock and explicitly verified synthetic accounts; there is no production demo verification bypass.
 
 | Account | Role |
 | --- | --- |

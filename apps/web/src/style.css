@@ -1016,3 +1016,5 @@ details p {
     scroll-behavior: auto !important;
   }
 }
+.otp-inputs { display:flex; gap:8px; margin:20px 0; }
+.otp-inputs input { width:calc((100% - 40px)/6); min-width:0; text-align:center; font-size:1.5rem; padding:12px 4px; }

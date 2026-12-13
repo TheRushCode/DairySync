@@ -1,4 +1,6 @@
-import { test } from "node:test";
+import { startMockAPI, registerHTTPFixture, otpInbox } from "./auth-support";
+import mongoose from "mongoose";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 const origin = process.env.TEST_ORIGIN || "http://localhost:4100";
@@ -30,20 +32,25 @@ async function call(
   });
   return { response, body: await response.json() };
 }
+const server = await startMockAPI();
+after(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await mongoose.disconnect();
+});
 async function create(name: string) {
-  const { response, body } = await call("/auth/register", undefined, {
+  const response = await registerHTTPFixture(origin, {
     email: name + "-" + randomUUID() + "@example.test",
     password: "Synthetic-http-2026!",
     device: randomUUID(),
     name: "HTTP " + name,
     village: "Synthetic",
   });
-  assert.equal(response.status, 201);
   return {
     cookie: response.headers.get("set-cookie")!.split(";")[0],
-    identity: body,
+    identity: await response.json(),
   };
 }
+
 test("HTTP sessions, CSRF and tenant-scoped projections", async (t) => {
   const a = await create("A"),
     b = await create("B");
@@ -107,4 +114,52 @@ test("HTTP sessions, CSRF and tenant-scoped projections", async (t) => {
     assert.equal((await call("/auth/logout", a, {})).response.status, 200);
     assert.equal((await call("/changes?cursor=0", a)).response.status, 401);
   });
+});
+
+test("verification endpoints restrict challenges and recovery endpoints limit accounts", async () => {
+  const credentials = {
+    email: `pending-http-${randomUUID()}@example.test`,
+    password: "HTTP-email-password-2026!",
+    device: randomUUID(),
+    name: "Pending",
+    village: "Synthetic",
+  };
+  const registration = await call("/auth/register", undefined, credentials);
+  assert.equal(registration.response.status, 202);
+  assert.equal(registration.response.headers.get("set-cookie"), null);
+  assert.equal(registration.body.code, "EMAIL_VERIFICATION_REQUIRED");
+  const challenge = registration.body.verificationChallenge;
+  const protectedResponse = await call("/changes", {
+    cookie: `dd_session=${challenge}`,
+    identity: { user: "fake", dairy: "fake", device: credentials.device },
+  });
+  assert.equal(protectedResponse.response.status, 401);
+  const resend = await call("/auth/resend-otp", undefined, {
+    verificationChallenge: challenge,
+  });
+  assert.equal(resend.response.status, 429);
+  assert.equal(resend.body.code, "OTP_RESEND_COOLDOWN");
+  assert.ok(resend.response.headers.get("retry-after"));
+  const wrong = await call("/auth/verify-email", undefined, {
+    verificationChallenge: challenge,
+    otp: otpInbox.get(credentials.email) === "000000" ? "000001" : "000000",
+  });
+  assert.equal(wrong.response.status, 400);
+  assert.equal(wrong.body.code, "INVALID_OTP");
+  const verified = await call("/auth/verify-email", undefined, {
+    verificationChallenge: challenge,
+    otp: otpInbox.get(credentials.email),
+  });
+  assert.equal(verified.response.status, 200);
+  assert.ok(verified.response.headers.get("set-cookie"));
+  const email = `absent-forgot-${randomUUID()}@example.test`;
+  for (let i = 0; i < 5; i++)
+    assert.equal(
+      (await call("/auth/forgot-password", undefined, { email })).response
+        .status,
+      200,
+    );
+  const limited = await call("/auth/forgot-password", undefined, { email });
+  assert.equal(limited.response.status, 429);
+  assert.equal(limited.body.code, "RATE_LIMIT_EXCEEDED");
 });

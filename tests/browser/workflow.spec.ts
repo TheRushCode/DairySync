@@ -1,16 +1,16 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, verifyRegistration } from "./auth-fixture";
 test("new dairy setup through collection, advance, settlement and partial payment", async ({
   page,
 }) => {
   page.on("dialog", (d) => void d.accept());
+  const email = "ui-" + Date.now() + "@example.test";
   await page.goto("/register");
-  await page
-    .getByLabel("Email", { exact: true })
-    .fill("ui-" + Date.now() + "@example.test");
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill("Synthetic-ui-2026!");
   await page.getByLabel("Dairy name").fill("Browser test dairy");
   await page.getByLabel("Village", { exact: true }).fill("Synthetic village");
   await page.getByRole("button", { name: "Create dairy", exact: true }).click();
+  await verifyRegistration(page, email);
   await expect(
     page.getByRole("heading", { name: "Milk Collection", exact: true }),
   ).toBeVisible();
