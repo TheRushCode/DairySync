@@ -14,7 +14,8 @@ import {
   transaction,
   Fault,
 } from "./db";
-import { tokenOf, cookie } from "./auth";
+import { issueSession } from "./native-session";
+import { tokenOf } from "./auth";
 import { limiter, accountLimiter } from "./limits";
 import { mailer } from "./email/service";
 import {credentialRouter} from "./admin-credentials";
@@ -87,15 +88,8 @@ router.post(
         session: s,
       });
     });
-    res
-      .cookie(cookie, token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
-        expires,
-        path: "/",
-      })
-      .json({ email: user.email });
+    issueSession(req, res, token, expires);
+    res.json({ email: user.email });
   },
 );
 router.use(

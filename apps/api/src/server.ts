@@ -38,6 +38,7 @@ import { validateEmailEnvironment } from "./email/config";
 import { forgotAccountLimiter } from "./limits";
 import { command, ingest } from "./operations";
 import { backup, restore } from "./backup";
+import { nativeCors, isNativeRequest } from "./native-session";
 const app = express();
 const trustedOrigin = process.env.APP_ORIGIN || "http://localhost:5173";
 const parsedOrigin = new URL(trustedOrigin);
@@ -94,10 +95,11 @@ app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   next();
 });
+app.use("/api", nativeCors);
 app.use("/api", (req, _res, next) => {
   if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     check(
-      req.header("Origin") === trustedOrigin,
+      req.header("Origin") === trustedOrigin || isNativeRequest(req),
       "Untrusted request origin",
       403,
     );
