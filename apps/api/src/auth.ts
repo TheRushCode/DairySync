@@ -34,11 +34,8 @@ import { challengeConfig } from "./email/config";
 import { mailer } from "./email/service";
 const dummyHash = password(randomBytes(32).toString("hex"));
 export const registerSchema = registrationSchema;
-export const cookie = "dd_session";
-export const tokenOf = (req: Request) =>
-  /(?:^|;\s*)dd_session=([a-f0-9]{64})(?:;|$)/.exec(
-    req.headers.cookie || "",
-  )?.[1] || "";
+export { sessionCookie as cookie, sessionToken as tokenOf } from "./native-session";
+import { issueSession, sessionToken as tokenOf } from "./native-session";
 export async function register(raw: unknown, demo = false) {
   const a = registerSchema.parse(raw),
     pass = await password(a.password);
@@ -200,13 +197,7 @@ export async function grant(req: Request, res: Response, c: Context) {
       { session: s, upsert: true },
     );
   });
-  res.cookie(cookie, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "strict",
-    path: "/",
-    expires,
-  });
+  issueSession(req, res, token, expires);
   const account = await Dairy.findById(c.dairy);
   return {
     ...c,

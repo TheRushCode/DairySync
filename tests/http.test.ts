@@ -163,3 +163,36 @@ test("verification endpoints restrict challenges and recovery endpoints limit ac
   assert.equal(limited.response.status, 429);
   assert.equal(limited.body.code, "RATE_LIMIT_EXCEEDED");
 });
+
+test("native origin receives bearer session and retains workspace isolation", async () => {
+  const email = randomUUID() + "@example.test";
+  const password = "Integration-test-2026!";
+  const device = randomUUID();
+  const verified = await registerHTTPFixture(origin, {
+    email, password, device, name: "Mobile dairy", village: "Synthetic",
+  });
+  const appOrigin = "capacitor://localhost";
+  const preflight = await fetch(origin + "/api/auth/login", {
+    method: "OPTIONS",
+    headers: { Origin: appOrigin, "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type,authorization,x-workspace" },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), appOrigin);
+  const login = await call("/auth/login", undefined, { email, password, device }, appOrigin);
+  assert.equal(login.response.status, 200);
+  assert.equal(login.response.headers.get("set-cookie"), null);
+  const token = login.response.headers.get("x-dairysync-session");
+  assert.match(token ?? "", /^[a-f0-9]{64}$/);
+  const identity = login.body;
+  const workspace = [identity.user, identity.dairy, device].join("/");
+  const headers = { Origin: appOrigin, Authorization: "Bearer " + token, "X-Workspace": workspace };
+  const changes = () => fetch(origin + "/api/changes", { headers });
+  assert.equal((await changes()).status, 200);
+  assert.equal((await fetch(origin + "/api/changes", { headers: { ...headers, "X-Workspace": randomUUID() } })).status, 401);
+  assert.equal((await fetch(origin + "/api/changes", { headers: { ...headers, Origin: "https://example.test" } })).status, 401);
+  assert.equal((await fetch(origin + "/api/changes", { headers: { ...headers, Cookie: verified.headers.get("set-cookie")!.split(";")[0] } })).status, 403);
+  assert.equal((await fetch(origin + "/api/auth/logout", { method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" }, body: "{}" })).status, 200);
+  assert.equal((await changes()).status, 401);
+});
